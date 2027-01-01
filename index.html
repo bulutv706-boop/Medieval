@@ -184,7 +184,7 @@ if ('serviceWorker' in navigator) {
     }
     .shock-flash.active { box-shadow: inset 0 0 95px rgba(185, 83, 67, 0.8); }
 
-    /* 3-STEP LEDGER BOOK-ZOOM OVERLAY (NO "장" / "부" LETTERS ON PAGES) */
+    /* 3-STEP LEDGER BOOK-ZOOM OVERLAY */
     #ledger-stage-anim {
       position: absolute; inset: 0; z-index: 68;
       pointer-events: none; overflow: hidden; perspective: 900px;
@@ -328,7 +328,7 @@ if ('serviceWorker' in navigator) {
       background: radial-gradient(circle at 50% 20%, rgba(158, 54, 66, 0.24), rgba(20, 8, 10, 0.32) 72%);
     }
 
-    /* MEDIEVAL TAVERN WINDOW — WEATHER STRICTLY CLIPPED OUTSIDE */
+    /* MEDIEVAL TAVERN WINDOW */
     .tavern-window {
       position: absolute; left: 12px; top: 34px; width: 34%; height: 46%; z-index: 1;
       padding: 4px; border-radius: 5px 5px 2px 2px;
@@ -432,7 +432,7 @@ if ('serviceWorker' in navigator) {
     }
     .guest-empty-hint { margin-bottom: 34px; font-family: var(--font-serif); font-size: 12px; color: var(--text-dim); }
 
-    /* FOREGROUND WOODEN TAVERN COUNTER TABLE (3D PERSPECTIVE) */
+    /* FOREGROUND WOODEN TAVERN COUNTER TABLE */
     .counter-table {
       position: absolute; left: 0; right: 0; bottom: 0;
       height: clamp(88px, 36%, 104px);
@@ -469,7 +469,6 @@ if ('serviceWorker' in navigator) {
       mix-blend-mode: screen; will-change: transform, opacity;
     }
 
-    /* TACTILE PROPS RESTING ON THE WOODEN TABLETOP */
     .prop-lantern {
       position: absolute; left: 8px; bottom: 8px; width: 46px; height: 72px; z-index: 4;
       cursor: pointer; transform-origin: 50% 10%;
@@ -506,7 +505,6 @@ if ('serviceWorker' in navigator) {
       box-shadow: 0 2px 5px rgba(0,0,0,0.65);
     }
 
-    /* REAL CLOSED LEATHER-BOUND LEDGER BOOK AT TOP-RIGHT CORNER OF TABLETOP */
     .prop-ledger {
       position: absolute; top: 4px; right: 10px; width: 58px; height: 46px; z-index: 4;
       cursor: pointer; transform: rotate(-4deg);
@@ -761,10 +759,14 @@ if ('serviceWorker' in navigator) {
     .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text-main); font-weight: 700; }
 
     .field-label { display: block; font-size: 11px; color: var(--text-sub); margin-bottom: 4px; }
-    .field-input, .field-select {
+    .field-input, .field-select, .field-textarea {
       width: 100%; min-width: 0; padding: 7px 9px; border-radius: 8px;
       background: var(--bg-input); border: 1px solid var(--border);
       color: var(--text-main); font-size: 12px; font-family: inherit;
+    }
+    .field-textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px; line-height: 1.45; resize: vertical;
     }
     .meter-row { margin-bottom: 7px; }
     .meter-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
@@ -995,6 +997,7 @@ if ('serviceWorker' in navigator) {
     <input type="file" id="slotImageInput" accept="image/*" class="hidden" />
     <input type="file" id="audioSlotInput" accept="audio/*,.mp3,.wav,.ogg,.m4a" class="hidden" />
     <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+    <input type="file" id="lorebookFileInput" accept=".json,application/json" class="hidden" />
 
     <!-- MODALS -->
     <div class="modal-backdrop" id="serveModal">
@@ -1055,6 +1058,79 @@ if ('serviceWorker' in navigator) {
     console.error('[GBT Promise]', e.reason);
     showDiagError(e.reason?.message || String(e.reason || '비동기 오류'));
   });
+
+  /* =========================================================
+     0.5 LOREBOOK / WORLDBUILDING SYSTEM
+  ========================================================= */
+  const LOREBOOK_STORAGE_KEY = 'gray_bend_lorebook_v1';
+  const DEFAULT_LOREBOOK = {
+    version: 1,
+    title: '회색 굽이 주막 기본 로어북',
+    systemPrompt: "이 세계는 빗물과 흙탕물, 쇠 냄새가 섞인 현실적인 중세 판타지 변방이다. 주막은 '회색 굽이'라 불리며, 거칠지만 살아 숨 쉬는 인간들이 오간다. 이름 없는 단역 손님과 적도 각자의 사정, 소지품, 피로와 감정을 지닌 인물로 묘사하라. 화려한 영웅담이나 인위적인 훈계 대신, 냉정하고 담담하며 생활감 있는 문체를 유지하라. 대사나 행동은 과장하지 말고 짧고 묵직하게 끊어 쳐라.",
+    styleRules: [
+      '전투나 대치는 화려한 합 대신 짧은 거리에서의 둔탁한 충격, 미끄러짐, 호흡, 여파 위주로 묘사한다.',
+      '손님이 남긴 잔, 젖은 망토, 동전, 개인 소지품 같은 작은 디테일을 자연스럽게 활용한다.',
+      '플레이어가 먼저 선을 넘거나 거칠게 나오면 NPC도 현실적으로 반응하며, 무조건적인 도덕적 설교는 하지 않는다.'
+    ],
+    entries: [
+      {
+        id: 'gray-bend',
+        keys: ['회색 굽이', '주막', '가게', '외곽'],
+        content: '회색 굽이 주막은 교역로에서 살짝 비껴난 비탈길에 있다. 치안대의 눈길이 느슨해 퇴역병, 떠돌이 상인, 수배자, 밀수꾼이 자연스럽게 섞인다.'
+      },
+      {
+        id: 'ledger',
+        keys: ['장부', '외상', '빚', '기록'],
+        content: '카운터 오른쪽 위 가죽 장부에는 단순한 술값뿐 아니라 누가 누구를 찾았는지, 어떤 외상이 피로 갚아졌는지까지 주인의 기억이 묻어 있다.'
+      },
+      {
+        id: 'underworld',
+        keys: ['암시장', '밀수', '단검', '쇠뇌', '독', '수면'],
+        content: '밤이 깊어지면 뒷문을 통해 출처 모를 향신료, 깎아낸 쇠뇌 살, 눅눅한 수면 가루 같은 물건들이 거래된다. 입을 무겁게 하는 것이 곧 생존이다.'
+      }
+    ]
+  };
+  let activeLorebook = JSON.parse(JSON.stringify(DEFAULT_LOREBOOK));
+  let lorebookStatusText = '기본값 적용 중';
+
+  async function initLorebook() {
+    try {
+      const saved = localStorage.getItem(LOREBOOK_STORAGE_KEY);
+      if (saved) {
+        activeLorebook = JSON.parse(saved);
+        lorebookStatusText = '내 저장본 적용 중';
+        return;
+      }
+      const res = await fetch('./lorebook.json', { cache: 'no-store' });
+      if (res.ok) {
+        activeLorebook = await res.json();
+        lorebookStatusText = 'lorebook.json 로드됨';
+        return;
+      }
+    } catch (e) {
+      console.warn('[GBT Lorebook]', e);
+    }
+    activeLorebook = JSON.parse(JSON.stringify(DEFAULT_LOREBOOK));
+    lorebookStatusText = '내장 기본값 적용 중';
+  }
+
+  function buildLorebookInjection(userText = '') {
+    if (!activeLorebook) return '';
+    const parts = [];
+    if (activeLorebook.systemPrompt) parts.push(`[세계관 핵심]\n${activeLorebook.systemPrompt}`);
+    if (Array.isArray(activeLorebook.styleRules) && activeLorebook.styleRules.length) {
+      parts.push(`[문체·묘사 규칙]\n- ${activeLorebook.styleRules.join('\n- ')}`);
+    }
+    if (Array.isArray(activeLorebook.entries)) {
+      const matched = activeLorebook.entries.filter(e =>
+        Array.isArray(e.keys) && e.keys.some(k => k && userText.includes(k))
+      );
+      if (matched.length) {
+        parts.push(`[관련 설정]\n` + matched.map(m => `- ${m.content}`).join('\n'));
+      }
+    }
+    return parts.length ? '\n\n' + parts.join('\n\n') : '';
+  }
 
   /* =========================================================
      1. STATIC DEFINITIONS
@@ -1357,7 +1433,7 @@ if ('serviceWorker' in navigator) {
   }
 
   /* =========================================================
-     3. SAFE LAZY WEB AUDIO ENGINE (NO ZERO-RAMP CRASHES)
+     3. SAFE LAZY WEB AUDIO ENGINE
   ========================================================= */
   let audioCache = {};
   let imageCache = {};
@@ -1656,7 +1732,7 @@ if ('serviceWorker' in navigator) {
   })();
 
   /* =========================================================
-     4. WEATHER CANVAS & DIEGETIC PHYSICS (STRICTLY OUTSIDE WINDOW)
+     4. WEATHER CANVAS & DIEGETIC PHYSICS
   ========================================================= */
   let lightningAlpha = 0;
   function triggerLightningFlash() {
@@ -1823,7 +1899,7 @@ if ('serviceWorker' in navigator) {
   function vibrate(p) { try { if (!cfg.reducedMotion && navigator.vibrate) navigator.vibrate(p); } catch {} }
 
   /* =========================================================
-     5. SETTINGS & STATE (CLEAN IMMUTABLE GENDER WITHOUT DEFINEPROPERTY)
+     5. SETTINGS & STATE
   ========================================================= */
   let cfg = {
     provider: 'openrouter', orKey: '', orModel: 'deepseek/deepseek-v4.1-flash-1214',
@@ -2309,7 +2385,6 @@ if ('serviceWorker' in navigator) {
       } else if ((t === 'DEPART' || t === 'GUEST_STATE') && seat && guest) {
         if (t === 'DEPART' || op.state === 'depart') { state.seats[seatIdx] = null; Sound.play('bell'); notices.push(`👋 ${guest.name} 퇴장`); }
       } else if ((t === 'RECRUIT' || t === 'RECRUIT_GUEST') && seat && guest) {
-        // Strictly preserve guest's immutable gender
         state.staff.push({
           id: uid(), personId: guest.id, name: guest.name, gender: normGender(guest.gender, guest.silhouette),
           role: String(op.role || '주방·홀 보조').slice(0, 16), silhouette: guest.silhouette,
@@ -2400,7 +2475,7 @@ ${cfg.tone === 'adult_noir' ? '성인 느와르 판타지 허구. 건조하고 �
 반드시 JSON만 반환: {"narration":"짧은 지문","dialogue":"손님 대사","ops":[...]}
 날씨:${wt.name}, 손님:${guest.name}(성별:${guest.gender}[고정·변경불가], T${guest.tier}, 지갑:${guest.wallet}닢, 외상:${guest.debt}닢, 대치:${seat.standoff})
 [사전 주사위] 퇴거:${dice.evictSuccess ? '성공' : '실패(대치)'}(${dice.evictPct}%), 무기위협:${dice.intimSuccess ? '성공' : '실패'}(${dice.intimPct}%), 도박:${dice.gambleWin ? '주인승' : '주인패'}
-ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITEM(name), SILVER(delta), ORDER(dish), ROOM(agreed,checkin,free), TAB(amount), EVICT(success), DEPART(), RECRUIT_GUEST(role,wage), SHIFT_AXIS(axis,delta), LOG_EVENT(category,title,detail), GAMBLE(stake,win).`;
+ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITEM(name), SILVER(delta), ORDER(dish), ROOM(agreed,checkin,free), TAB(amount), EVICT(success), DEPART(), RECRUIT_GUEST(role,wage), SHIFT_AXIS(axis,delta), LOG_EVENT(category,title,detail), GAMBLE(stake,win).` + buildLorebookInjection(text);
         const recent = seat.logs.slice(-6).map(l => `${l.type === 'player' ? '주인장' : (l.who || '지문')}: ${l.text}`).join('\n');
         aiRes = await callAI(sys, `[최근 대화]\n${recent}\n[입력]\n${text}`);
         ui.lastAIJson = aiRes;
@@ -2774,7 +2849,6 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
   }
 
   function renderCounter() {
-    // Seat tabs
     const sb = document.getElementById('seatBar');
     sb.innerHTML = [0, 1, 2].map(i => {
       const s = state.seats[i], g = s ? state.people[s.personId] : null;
@@ -2800,7 +2874,6 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       };
     });
 
-    // Background & Lantern
     const bgEl = document.getElementById('counterBg');
     bgEl.style.backgroundImage = imageCache.slot_counter_bg ? `url(${imageCache.slot_counter_bg})` : '';
     const lanEl = document.getElementById('propLantern');
@@ -2854,7 +2927,6 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       gLayer.innerHTML = `<div class="guest-empty-hint">빈 자리 — 비어 있는 나무 의자</div>`;
     }
 
-    // Dialogue Log
     const logEl = document.getElementById('dialogueLog');
     if (!seat) {
       logEl.innerHTML = `<div class="log-sys">이 자리는 비어 있습니다. 다른 좌석을 보거나 [+ 행동]에서 지켜보기/마감을 선택하세요.</div>`;
@@ -3293,16 +3365,16 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       run: {
         title: '🔄 현재 진행만 초기화 (새 게임)',
         del: ['현재 진행 중인 1일차~현재 상태 (은화·손님·객실·장부·테크트리·직원·대화 기록)', '자동 저장 슬롯 (슬롯 0)'],
-        keep: ['OpenRouter / Gemini API 키 및 AI 모델 설정', '사운드·볼륨 설정 및 업로드한 커스텀 이미지·오디오', '수동 세이브 슬롯 (슬롯 1~4)']
+        keep: ['OpenRouter / Gemini API 키 및 AI 모델 설정', '사운드·볼륨 설정, 로어북, 업로드한 커스텀 이미지·오디오', '수동 세이브 슬롯 (슬롯 1~4)']
       },
       saves: {
         title: '🔄 세이브 슬롯 전체 초기화',
         del: ['현재 진행 상태 전체', '저장된 모든 세이브 슬롯 (자동 슬롯 0 + 수동 슬롯 1~4)'],
-        keep: ['OpenRouter / Gemini API 키 및 AI 모델 설정', '사운드·볼륨 설정 및 업로드한 커스텀 이미지·오디오']
+        keep: ['OpenRouter / Gemini API 키 및 AI 모델 설정', '사운드·볼륨 설정, 로어북, 업로드한 커스텀 이미지·오디오']
       },
       factory: {
         title: '⚠ 완전 초기화 (공장 초기화)',
-        del: ['현재 진행 상태 및 모든 세이브 슬롯 (슬롯 0~4)', '업로드한 모든 커스텀 이미지·오디오 (IndexedDB)', 'OpenRouter API 키, 모델·사운드·연출 설정 (localStorage)'],
+        del: ['현재 진행 상태 및 모든 세이브 슬롯 (슬롯 0~4)', '업로드한 모든 커스텀 이미지·오디오 (IndexedDB)', 'OpenRouter API 키, 로어북, 모델·사운드·연출 설정 (localStorage)'],
         keep: ['보존되는 항목 없음 (최초 설치 상태로 복귀)']
       }
     };
@@ -3338,13 +3410,14 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       await idbClear('audioAssets');
       imageCache = {};
       audioCache = {};
-      try { localStorage.removeItem('gbt_cfg_v7'); } catch {}
+      try { localStorage.removeItem('gbt_cfg_v7'); localStorage.removeItem(LOREBOOK_STORAGE_KEY); } catch {}
       cfg = {
         provider: 'openrouter', orKey: '', orModel: 'deepseek/deepseek-v4.1-flash-1214',
         customModel: '', gemKey: '', tone: 'adult_noir',
         reducedMotion: false, idleProactive: true, randEventRate: 22,
         ledgerSfxPreset: 'heavy_leather', ambVol: 55, sfxVol: 75, useCustomAmbience: false
       };
+      await initLorebook();
       saveCfg();
       Sound.updateVolumes();
     }
@@ -3439,6 +3512,17 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
           <button class="btn sm primary" id="btnTestConn">연결 테스트</button>
         </div>
       </div>
+      <div class="card" style="border-color:var(--border-soft);">
+        <div class="card-title"><span>📖 세계관 / 로어북 (AI 지침)</span><span class="muted" id="lorebookStatusLabel">${escapeHtml(lorebookStatusText)}</span></div>
+        <textarea class="field-textarea" id="lorebookEditor" rows="8" placeholder="JSON 형식으로 세계관·문체·키워드 설정을 수정할 수 있습니다.">${escapeHtml(JSON.stringify(activeLorebook, null, 2))}</textarea>
+        <div class="row" style="margin-top:6px;flex-wrap:wrap;">
+          <button class="btn sm primary" id="btnSaveLorebook" style="flex:1;">저장·적용</button>
+          <button class="btn sm" id="btnImportLorebook" style="flex:1;">JSON 불러오기</button>
+          <button class="btn sm" id="btnExportLorebook" style="flex:1;">JSON 내보내기</button>
+          <button class="btn sm danger" id="btnResetLorebook">기본값</button>
+        </div>
+        <div class="muted" style="margin-top:5px;">systemPrompt·styleRules는 매 턴 주입되고, entries는 keys 키워드가 대화에 나올 때 자동 주입됩니다.</div>
+      </div>
       <div class="card">
         <div class="card-title">🎛 편의 · 연출</div>
         <div class="between" style="margin-bottom:6px;"><span style="font-size:12px;">화면 흔들림 줄이기</span><input type="checkbox" id="setReduced" ${cfg.reducedMotion ? 'checked' : ''} /></div>
@@ -3502,6 +3586,33 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
         toast(r ? '✅ AI API 연결 성공!' : '⚠ API 키를 먼저 입력하세요.');
       } catch (e) { toast('❌ 연결 실패: ' + e.message); }
     };
+
+    // Lorebook buttons
+    document.getElementById('btnSaveLorebook').onclick = () => {
+      const ed = document.getElementById('lorebookEditor');
+      try {
+        const parsed = JSON.parse(ed.value);
+        activeLorebook = parsed;
+        localStorage.setItem(LOREBOOK_STORAGE_KEY, JSON.stringify(parsed));
+        lorebookStatusText = '저장 완료 ✓';
+        document.getElementById('lorebookStatusLabel').textContent = lorebookStatusText;
+        toast('📖 로어북이 저장·적용되었습니다.');
+      } catch (e) {
+        toast('❌ JSON 문법 오류: 쉼표·따옴표를 확인하세요.');
+      }
+    };
+    document.getElementById('btnImportLorebook').onclick = () => document.getElementById('lorebookFileInput').click();
+    document.getElementById('btnExportLorebook').onclick = () => {
+      const blob = new Blob([JSON.stringify(activeLorebook, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lorebook.json'; a.click();
+    };
+    document.getElementById('btnResetLorebook').onclick = async () => {
+      try { localStorage.removeItem(LOREBOOK_STORAGE_KEY); } catch {}
+      await initLorebook();
+      toast('📖 로어북을 기본값으로 복원했습니다.');
+      openSettingsModal();
+    };
+
     body.querySelectorAll('[data-uslot]').forEach(b => b.onclick = () => { ui.pendingSlotKey = b.dataset.uslot; document.getElementById('slotImageInput').click(); });
     body.querySelectorAll('[data-dslot]').forEach(b => b.onclick = async () => {
       delete imageCache[b.dataset.dslot]; await idbDel('images', b.dataset.dslot); renderAll(); openSettingsModal();
@@ -3588,11 +3699,26 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
         toast('📥 JSON 백업을 복원했습니다.'); renderAll();
       } catch { toast('유효하지 않은 백업 파일입니다.'); }
     };
+    document.getElementById('lorebookFileInput').onchange = async (e) => {
+      const file = e.target.files?.[0]; e.target.value = '';
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        activeLorebook = parsed;
+        localStorage.setItem(LOREBOOK_STORAGE_KEY, JSON.stringify(parsed));
+        lorebookStatusText = file.name + ' 적용됨';
+        toast('📖 로어북 JSON 불러오기 완료!');
+        if (document.getElementById('settingsModal').classList.contains('open')) openSettingsModal();
+      } catch {
+        toast('❌ 올바른 lorebook.json 파일이 아닙니다.');
+      }
+    };
   }
 
   window.onload = async () => {
     try {
       document.body.classList.toggle('reduced-motion', !!cfg.reducedMotion);
+      await initLorebook();
       imageCache = await idbAll('images');
       audioCache = await idbAll('audioAssets');
       const auto = await idbGet('saves', 'slot_0');
