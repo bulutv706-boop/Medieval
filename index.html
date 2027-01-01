@@ -1083,6 +1083,45 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
       </div>
     </div>
   </div>
+    <!-- [PATCH 2A] 주인공 커스텀 모달 -->
+    <div class="modal-backdrop" id="charCreateModal">
+      <div class="modal-sheet">
+        <div class="modal-head"><span>🕯 주인장 프로필 설정</span><button class="btn sm" data-close="charCreateModal">닫기</button></div>
+        <div class="modal-body">
+          <label class="field-label">이름</label>
+          <div class="row">
+            <input type="text" class="field-input" id="pcNameInput" placeholder="예: 톨렌, 마르쿠스..." style="flex:1;" />
+            <button class="btn sm primary" type="button" id="btnPcRandomName">🎲 판타지 랜덤</button>
+          </div>
+          <label class="field-label" style="margin-top:6px;">성별 (AI 호칭·전개 반영)</label>
+          <select class="field-select" id="pcGenderSelect">
+            <option value="중립">무기명 / 중립 (주인장 위주)</option>
+            <option value="남성">남성</option>
+            <option value="여성">여성</option>
+          </select>
+          <button class="btn primary" type="button" id="btnPcSave" style="width:100%;margin-top:8px;">프로필 저장·적용</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- [PATCH 2B] HoI4 스타일 이벤트 팝업 -->
+    <div class="event-overlay" id="eventOverlay">
+      <div class="event-card" id="eventCard">
+        <div class="between" style="border-bottom:1.5px solid #8a6d4b;padding-bottom:6px;margin-bottom:9px;">
+          <strong id="evPopupTitle" style="font-family:var(--font-serif);font-size:15px;">사건 보고</strong>
+          <span id="evPopupMeta" style="font-size:11px;color:#5c4b3a;font-weight:700;">00:00</span>
+        </div>
+        <div class="row" style="align-items:flex-start;gap:10px;margin-bottom:10px;">
+          <div class="event-art-box" id="evPopupArt"></div>
+          <div id="evPopupBody" style="font-size:12.5px;line-height:1.5;flex:1;min-width:0;"></div>
+        </div>
+        <div id="evPopupChoices" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"></div>
+        <div class="row">
+          <input type="text" class="parchment-input" id="evPopupCustomInput" placeholder="구체적 행동·대사를 직접 적어 AI로 판정..." style="flex:1;" />
+          <button class="btn ink sm" type="button" id="evPopupCustomSend">전달</button>
+        </div>
+      </div>
+    </div>
 
 <script>
 (() => {
