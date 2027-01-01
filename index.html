@@ -735,7 +735,14 @@ if ('serviceWorker' in navigator) {
       display: flex; flex-direction: column; gap: 9px;
       background: #120f0d;
     }
-    .log-item { font-size: 13.5px; line-height: 1.56; max-width: 100%; }
+    .log-item { position: relative; font-size: 13.5px; line-height: 1.56; max-width: 100%; padding-right: 22px; }
+    .log-del-btn {
+      position: absolute; top: 1px; right: 0; width: 18px; height: 18px;
+      border: none; border-radius: 4px; background: transparent;
+      color: var(--text-dim); font-size: 11px; line-height: 1;
+      cursor: pointer; opacity: 0.45; padding: 0;
+    }
+    .log-item:hover .log-del-btn, .log-del-btn:focus { opacity: 1; color: #f29a91; background: rgba(185,83,67,0.18); }
     .log-narr { font-family: var(--font-serif); color: #b5a998; }
     .log-dial { font-family: var(--font-serif); color: #f4ebdc; border-left: 2.5px solid var(--accent); padding: 2px 0 2px 10px; }
     .log-dial .who { display: block; font-family: var(--font-sans); font-size: 10.5px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
@@ -3610,40 +3617,24 @@ JSON 형식:
     }, 20000);
   }
 
-  function triggerProactiveSpeech(fromTimer = false) {
+  async function triggerProactiveSpeech(fromTimer = false) {
     const seat = getSeat(), g = getGuest();
-    if (!seat || !g || seat.standoff) return;
+    if (!seat || !g || seat.standoff || ui.busy) return;
+    const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
+    if (!hasAI) return;
     const ch = g.proactivity === '적극' ? 0.75 : (g.proactivity === '보통' ? 0.42 : 0.16);
     if (fromTimer && Math.random() > ch) return;
     const dName = getDisplayName(g);
-    let line = '';
-    if (seat.mealState === 'waiting' && seat.orderText) {
-      line = toneLine(g, {
-        rough: `야, 아까 시킨 ${seat.orderText} 언제 나와?`,
-        polite: `저기, 아까 시킨 ${seat.orderText} 아직 멀었나요?`,
-        blunt: `${seat.orderText}, 아직인가.`,
-        noble: `아까 주문한 ${seat.orderText} 말인데, 조금 늦어지는군.`,
-        weary: `으으... ${seat.orderText} 냄새는 나는 것 같은데 아직인가요...`
-      });
-    } else if (seat.mealState === 'lingering') {
-      line = toneLine(g, {
-        rough: `이제 좀 살겠네. 잠깐만 앉아 있다 갈게.`,
-        polite: `잘 먹었어요. 소화 좀 시키고 일어날게요.`,
-        blunt: `...잘 먹었다. 잠깐만 쉬지.`,
-        noble: `나쁘지 않았네. 숨 좀 돌리고 일어나겠네.`,
-        weary: `속이 좀 풀리네... 나가기 귀찮다.`
-      });
-    } else {
-      line = toneLine(g, {
-        rough: `요즘 북쪽 길목 뒤숭숭하다던데, 여긴 별일 없어?`,
-        polite: `요즘 길가 소문 들으셨어요? 상인들이 꽤나 긴장하더라고요.`,
-        blunt: `...${state.weather} 때문에 길이 엉망이야.`,
-        noble: `이 변방 치안이 예전 같지 않더군. 장사는 좀 되는가?`,
-        weary: `하아... 밖이 ${state.weather}라 그런지 어깨가 쑤시네.`
-      });
-    }
-    seat.logs.push({ type: 'dial', who: dName, text: line });
-    Sound.play('creak'); renderCounter();
+    const dos = ensureRichDossier(g) || {};
+    const recent = seat.logs.slice(-4).map(l => `${l.who || l.type}: ${l.text}`).join('\n');
+    try {
+      const sys = `너는 '회색 굽이 주막'의 손님(${dName}, 성별:${g.gender}, 말투:${dos.speechStyle || '구어체'})이다. 주인장이 잠깐 멈춘 틈에 먼저 짧은 혼잣말이나 한마디를 던져라. 가게 주인 행세·가격 책정·엉뚱한 퀘스트 낭독 금지. JSON만: {"narration":"짧은 동작","dialogue":"한마디"}`;
+      const res = await callAI(sys, `상태:${MEAL_LABELS[seat.mealState] || '대기'}, 주문:${seat.orderText || '없음'}, 날씨:${state.weather}\n${recent}`);
+      if (res?.narration) seat.logs.push({ type: 'narr', text: res.narration });
+      if (res?.dialogue) seat.logs.push({ type: 'dial', who: dName, text: res.dialogue });
+      Sound.play('creak');
+      renderCounter();
+    } catch {}
   }
 
   function checkUnderworldUnlock() {
@@ -3819,33 +3810,37 @@ JSON 형식:
     ui.busy = true; document.getElementById('btnSend').disabled = true;
 
     try {
-      let aiRes = null;
-      if ((cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim())) {
-        const wt = WEATHER_TYPES[state.weatherId] || WEATHER_TYPES.light_rain;
-        const wtDisp = getWeatherDisplay(wt, state.clockMinutes);
-        const dos = ensureRichDossier(guest) || {};
-        const shownName = getDisplayName(guest);
-        const pcDesc = `${playerProfile.name}(성별:${playerProfile.gender}, ${playerProfile.gender === '중립' ? '주인장 위주 호칭' : '성별에 맞는 자연스러운 호칭'})`;
-        const hiddenNote = [
-          dos.birthDate ? `생일/나이:${dos.birthDate}` : '',
-          dos.origin ? `출신:${dos.origin}` : '',
-          dos.appearance ? `외모:${dos.appearance}` : '',
-          dos.personality ? `성격:${dos.personality}` : '',
-          dos.backstory ? `과거사:${dos.backstory}` : '',
-          dos.belongings ? `소지품:${dos.belongings}` : '',
-          dos.motive ? `방문목적:${dos.motive}` : '',
-          dos.secret ? `비밀:${dos.secret}` : '',
-          dos.weakness ? `약점:${dos.weakness}` : ''
-        ].filter(Boolean).join('\n- ');
-        const idRule = guest.knownName
-          ? `주인장은 이미 실명(${guest.realName})을 안다.`
-          : `주인장은 아직 실명(${guest.realName})을 모른다! 스스로 통성명하기 전까지 절대 실명을 쓰지 말고 외형/직함(${guest.publicLabel})으로만 묘사하라. 통성명하면 ops에 {"op":"REVEAL_IDENTITY","name":"${guest.realName}"}을 넣어라.`;
+      const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
+      if (!hasAI) {
+        seat.logs.push({ type: 'sys', text: 'AI API 키가 설정되지 않았습니다. [⚙ 설정]에서 키를 입력하세요.' });
+        return;
+      }
+      const wt = WEATHER_TYPES[state.weatherId] || WEATHER_TYPES.light_rain;
+      const wtDisp = getWeatherDisplay(wt, state.clockMinutes);
+      const dos = ensureRichDossier(guest) || {};
+      const shownName = getDisplayName(guest);
+      const pcDesc = `${playerProfile.name}(성별:${playerProfile.gender}, ${playerProfile.gender === '중립' ? '주인장 위주 호칭' : '성별에 맞는 자연스러운 호칭'})`;
+      const hiddenNote = [
+        dos.birthDate ? `생일/나이:${dos.birthDate}` : '',
+        dos.origin ? `출신:${dos.origin}` : '',
+        dos.appearance ? `외모:${dos.appearance}` : '',
+        dos.personality ? `성격:${dos.personality}` : '',
+        dos.backstory ? `과거사:${dos.backstory}` : '',
+        dos.belongings ? `소지품:${dos.belongings}` : '',
+        dos.motive ? `방문목적:${dos.motive}` : '',
+        dos.secret ? `비밀:${dos.secret}` : '',
+        dos.weakness ? `약점:${dos.weakness}` : ''
+      ].filter(Boolean).join('\n- ');
+      const idRule = guest.knownName
+        ? `주인장은 이미 실명(${guest.realName})을 안다.`
+        : `주인장은 아직 실명(${guest.realName})을 모른다! 스스로 통성명하기 전까지 절대 실명을 쓰지 말고 외형/직함(${guest.publicLabel})으로만 묘사하라. 통성명하면 ops에 {"op":"REVEAL_IDENTITY","name":"${guest.realName}"}을 넣어라.`;
 
-        const sys = `너는 중세 판타지 외곽 여관 겸 선술집 '회색 굽이 주막' GM이다.
+      const sys = `너는 중세 판타지 외곽 여관 겸 선술집 '회색 굽이 주막' GM이다.
 ${cfg.tone === 'adult_noir' ? '성인 느와르 판타지 허구. 건조하고 현실적 묘사.' : '건조한 중세 느와르. 과도한 친절 금지.'}
-반드시 JSON만 반환: {"narration":"짧은 감각적 지문","dialogue":"자연스러운 한국어 구어체 대사","ops":[...]}
+반드시 JSON만 반환: {"narration":"짧은 감각적 지문","dialogue":"손님 대사","ops":[...]}
 현재시각:${formatClock(state.clockMinutes)}(${state.timeSlot}), 날씨:${wtDisp.name}, 주인장:${pcDesc}
 손님표시:${shownName}(성별:${guest.gender}[고정·변경불가], T${guest.tier}, 특성:[${(guest.traits || []).join(', ')}], 호감:${guest.affinity}, 의심:${guest.suspicion}, 지갑:${guest.wallet}닢, 외상:${guest.debt}닢, 대치:${seat.standoff})
+[역할 잠금 — 절대 위반 금지] 너는 '손님'의 반응을 쓴다. 주인장·점원 행세를 하거나 음식 가격·메뉴판·영업 규칙을 설명하지 마라. 직전 턴 맥락에서 벗어난 엉뚱한 퀘스트·소문 독백을 하지 마라.
 [말투 규칙 — 최우선 준수] ${dos.speechStyle || '자연스러운 구어체'}. 번역투('당신', '그녀', '흥미롭군', '~하는 것 같다')와 획일적인 '~하오/~주쇼' 하오체를 쓰지 말고, 실제 한국어 구어체로 짧게 끊어 말하라.
 [신원 규칙] ${idRule}
 [GM 비공개 인물 파일 — 설정을 그대로 읊지 말고 태도·시선·대사 뉘앙스에 자연스럽게 녹여라]
@@ -3854,16 +3849,25 @@ ${cfg.tone === 'adult_noir' ? '성인 느와르 판타지 허구. 건조하고 �
 [사전 주사위] 퇴거:${dice.evictSuccess ? '성공' : '실패(대치)'}(${dice.evictPct}%), 무기위협:${dice.intimSuccess ? '성공' : '실패'}(${dice.intimPct}%), 도박:${dice.gambleWin ? '주인승' : '주인패'}
 ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITEM(name), SILVER(delta), ORDER(dish), ROOM(agreed,checkin,free), TAB(amount), REVEAL_IDENTITY(name), AFFINITY(delta), EVICT(success), DEPART(), RECRUIT_GUEST(role,wage), SHIFT_AXIS(axis,delta), LOG_EVENT(category,title,detail), GAMBLE(stake,win).` + buildLorebookInjection(text);
 
-        const recent = seat.logs.slice(-6).map(l => `${l.type === 'player' ? playerProfile.name : (l.who || '지문')}: ${l.text}`).join('\n');
-        aiRes = await callAI(sys, `[최근 대화]\n${recent}\n[입력]\n${text}`);
-        ui.lastAIJson = aiRes;
+      const recent = seat.logs.slice(-6).map(l => `${l.type === 'player' ? playerProfile.name : (l.who || '지문')}: ${l.text}`).join('\n');
+      const aiRes = await callAI(sys, `[최근 대화]\n${recent}\n[입력]\n${text}`);
+      ui.lastAIJson = aiRes || null;
+      if (!aiRes) {
+        seat.logs.push({ type: 'sys', text: 'AI 응답이 비어 있습니다. 다시 시도하세요.' });
+        return;
       }
-      if (!aiRes) aiRes = offlineFallback(text, guest, seat, dice);
 
       const notices = applyOps(aiRes.ops, ui.selectedSeat);
       const speakerNow = getDisplayName(guest);
-      if (aiRes.narration) seat.logs.push({ type: 'narr', text: aiRes.narration });
-      if (aiRes.dialogue) seat.logs.push({ type: 'dial', who: speakerNow, text: aiRes.dialogue });
+      if (aiRes.narration) seat.logs.push({ type: 'narr', text: String(aiRes.narration).slice(0, 260) });
+      if (aiRes.dialogue) {
+        let dlg = String(aiRes.dialogue).trim();
+        // Guard against role-inversion price/menu rambling
+        if (/값은\s*.{0,8}닢|까지\s*하면\s*.{0,8}닢|메뉴판/.test(dlg) && !/얼마|값|가격/.test(text)) {
+          dlg = dlg.split(/(?<=[.!?])\s+/).slice(-2).join(' ') || dlg;
+        }
+        seat.logs.push({ type: 'dial', who: speakerNow, text: dlg.slice(0, 280) });
+      }
       if (notices.length) {
         seat.logs.push({ type: 'trigger', text: notices.join(' · ') });
         toast(`⚡ ${notices[0]}`, true);
@@ -3876,157 +3880,11 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
         maybeSpawnOrganicGuest(false).then(spawned => { if (spawned) renderAll(); });
       }
     } catch (err) {
-      seat.logs.push({ type: 'sys', text: `AI 오류(${err.message}) — 오프라인 판정으로 진행.` });
-      const fb = offlineFallback(text, guest, seat, dice);
-      const notices = applyOps(fb.ops, ui.selectedSeat);
-      const speakerNow = getDisplayName(guest);
-      if (fb.narration) seat.logs.push({ type: 'narr', text: fb.narration });
-      if (fb.dialogue) seat.logs.push({ type: 'dial', who: speakerNow, text: fb.dialogue });
-      if (notices.length) toast(`⚡ ${notices[0]}`, true);
-      advanceTurnClock(1);
+      seat.logs.push({ type: 'sys', text: `AI 오류(${err.message}) — 하드코딩 대사 없이 중단됨.` });
     } finally {
       ui.busy = false; document.getElementById('btnSend').disabled = false;
       autoSaveSlot0(); renderAll();
     }
-  }
-
-  function offlineFallback(text, guest, seat, dice) {
-    const ops = [];
-    const dName = getDisplayName(guest);
-    const dos = ensureRichDossier(guest) || {};
-    if (/나가|꺼져|퇴거|쫓아/.test(text)) {
-      ops.push({ op: 'EVICT', success: dice.evictSuccess });
-      return {
-        narration: dice.evictSuccess ? `${dName}이(가) 눈치를 보며 일어난다. (${dice.evictRoll}≤${dice.evictPct}%)` : `${dName}이(가) 탁자를 쾅 내리친다! (${dice.evictRoll}>${dice.evictPct}%)`,
-        dialogue: dice.evictSuccess
-          ? toneLine(guest, { rough: '아, 알았어. 나가면 될 거 아냐.', polite: '알겠어요, 괜히 불편하게 했네요. 나갈게요.', blunt: '...알았다. 가지.', noble: '무례하군. 두 번 다시 올 일 없겠네.', weary: '휴... 알았어요, 갈게요.' })
-          : toneLine(guest, { rough: '뭐? 누구더러 나가래? 한 번 해볼래?', polite: '지금 저한테 나가라고 하신 거예요? 이럴 법이 어딨어요!', blunt: '안 나가. 건드려 봐.', noble: '감히 내게 손대려는 건가? 제정신이 아니군.', weary: '적당히 해. 지금 나도 참을 만큼 참았거든.' }),
-        ops
-      };
-    }
-    if (/이름|누구|성함|소개/.test(text)) {
-      if (!guest.knownName && (guest.suspicion < 50 || guest.affinity >= 50)) {
-        ops.push({ op: 'REVEAL_IDENTITY', name: guest.realName });
-        return {
-          narration: `${dName}이(가) 잠시 망설이다 낮게 이름을 흘린다.`,
-          dialogue: toneLine(guest, {
-            rough: `...${guest.realName}. 굳이 여기저기 떠들 이름은 아니야.`,
-            polite: `아, 저는 ${guest.realName}이라고 해요. 반갑네요.`,
-            blunt: `...${guest.realName}.`,
-            noble: `${guest.realName}일세. 기억해 두게.`,
-            weary: `...${guest.realName}이에요. 별 볼 일 없는 이름이지만.`
-          }),
-          ops
-        };
-      }
-      return {
-        narration: `${dName}이(가) 시선을 피하며 잔을 매만진다.`,
-        dialogue: guest.knownName
-          ? toneLine(guest, { rough: `방금 말했잖아, ${guest.realName}.`, polite: `아까 말씀드렸잖아요, ${guest.realName}이에요.`, blunt: `${guest.realName}이라고 했다.`, noble: `이미 밝혔네만, ${guest.realName}일세.`, weary: `아까 말했잖아... ${guest.realName}.` })
-          : toneLine(guest, { rough: '초면에 이름부터 캐묻는 게 어딨어? 술이나 줘.', polite: '죄송한데, 이름은 좀... 그냥 지나가는 사람으로 두세요.', blunt: '몰라도 돼.', noble: '주막 주인이 손님 이름까지 알 필요는 없지.', weary: '이름 따위 뭐가 중요하다고... 그냥 넘어가요.' }),
-        ops
-      };
-    }
-    if (/잘 가|조심히|문 닫|배웅/.test(text)) {
-      if (seat.mealState === 'refusing_to_leave') {
-        return {
-          narration: `${dName}이(가) 고개를 젓는다.`,
-          dialogue: toneLine(guest, { rough: '아직 안 가. 좀 더 있다 갈 거야.', polite: '조금만 더 앉아 있다 가도 될까요?', blunt: '아직.', noble: '아직 일어날 때가 아니네.', weary: '조금만 더 쉬게 해줘요...' }),
-          ops
-        };
-      }
-      ops.push({ op: 'DEPART' });
-      return {
-        narration: dos.departureStyle ? `${dName} — ${dos.departureStyle}` : `${dName}이(가) 외투를 여미고 문 쪽으로 향한다.`,
-        dialogue: toneLine(guest, { rough: '그럼 갈게. 수고해.', polite: '잘 쉬다 가요. 다음에 또 들를게요.', blunt: '간다.', noble: '그럼 이만 물러나겠네.', weary: '잘 쉬었어요. 수고해요.' }),
-        ops
-      };
-    }
-    if (/방|묵|숙박|자고/.test(text)) {
-      const free = /공짜|그냥|무료/.test(text);
-      if (guest.roomWant === 'none' && !free) {
-        return {
-          narration: `${dName}이(가) 손을 내젓는다.`,
-          dialogue: toneLine(guest, { rough: '됐어, 오늘 여기서 잘 생각 없어.', polite: '괜찮아요, 오늘은 바로 떠나야 해서요.', blunt: '방은 필요 없다.', noble: '사양하겠네. 여기서 묵을 일정이 아니야.', weary: '고마운데, 오늘은 그냥 가야 돼요.' }),
-          ops
-        };
-      }
-      ops.push({ op: 'ROOM', agreed: true, checkin: true, free });
-      return {
-        narration: `${dName}이(가) 열쇠를 받아 든다.`,
-        dialogue: free
-          ? toneLine(guest, { rough: '공짜로? 진짜네, 고맙다.', polite: '정말요? 신세 많이 지네요, 감사합니다.', blunt: '...빚졌군. 고맙다.', noble: '호의는 감사히 받겠네.', weary: '아이고... 정말 고마워요.' })
-          : toneLine(guest, { rough: '좋아, 열쇠 줘. 올라가서 좀 뻗어야지.', polite: '다행이네요! 열쇠 받을게요.', blunt: '좋아. 올라가지.', noble: '적당하군. 방으로 안내하게.', weary: '잘됐네... 바로 올라가서 눈 좀 붙여야겠어요.' }),
-        ops
-      };
-    }
-    if (/일할래|직원|고용|일급/.test(text)) {
-      if (guest.tier <= 3 && guest.affinity >= 45) {
-        ops.push({ op: 'RECRUIT_GUEST', role: guest.tier >= 3 ? '문지기·경호' : '주방·홀 보조', wage: guest.tier >= 3 ? 6 : 4 });
-        return {
-          narration: `${dName}이(가) 고개를 끄덕인다.`,
-          dialogue: toneLine(guest, { rough: '어차피 갈 데도 없는데, 좋아. 할게.', polite: '진짜 써주시는 거예요? 열심히 해볼게요!', blunt: '조건만 맞으면 하지.', noble: '당분간 몸을 의탁하는 셈 치겠네.', weary: '밥이랑 일급만 제때 주면... 해볼게요.' }),
-          ops
-        };
-      }
-      return {
-        narration: `${dName}이(가) 피식 웃는다.`,
-        dialogue: toneLine(guest, { rough: '내가 남 밑에서 잔심부름할 팔자는 아냐.', polite: '죄송해요, 지금은 다른 볼일이 있어서요.', blunt: '거절하지.', noble: '농담이 지나치군.', weary: '마음은 고마운데, 나도 내 앞가림이 급해서.' }),
-        ops
-      };
-    }
-    if (/내기|도박|주사위/.test(text)) {
-      ops.push({ op: 'GAMBLE', stake: 8, win: dice.gambleWin });
-      return {
-        narration: dice.gambleWin ? '주사위가 네 편을 들어주었다!' : `${dName}이(가) 은화를 쓸어 담는다.`,
-        dialogue: dice.gambleWin
-          ? toneLine(guest, { rough: '젠장, 운 드럽게 좋네.', polite: '어휴, 주인장님 운이 너무 좋으신데요?', blunt: '...졌군.', noble: '운이 따랐군. 가져가게.', weary: '에휴, 또 잃었네...' })
-          : toneLine(guest, { rough: '하하, 잘 쓸게!', polite: '앗, 제가 이겼네요! 잘 받을게요.', blunt: '내 몫이다.', noble: '결과는 깔끔하군.', weary: '오늘 운이 여기 다 몰렸나 보네.' }),
-        ops
-      };
-    }
-    if (/외상/.test(text)) {
-      ops.push({ op: 'TAB', amount: 5 });
-      return {
-        narration: `${dName}이(가) 안도한다.`,
-        dialogue: toneLine(guest, { rough: '오, 통 크네. 다음 주에 꼭 갚을게.', polite: '정말 감사합니다. 다음 장날에 꼭 갚을게요.', blunt: '잊지 않지.', noble: '장부에 적어 두게. 이자까지 쳐서 갚지.', weary: '덕분에 살았네... 꼭 갚을게요.' }),
-        ops
-      };
-    }
-    const replies = [
-      {
-        n: `${dName}이(가) ${dos.belongings ? dos.belongings.split(',')[0] + ' 쪽을 슬쩍 만지며' : '잔을 돌리며'} 대답한다.`,
-        d: toneLine(guest, {
-          rough: `그래서, 하고 싶은 말이 뭔데? 계속 말해 봐.`,
-          polite: `그렇군요... 오늘 ${state.timeSlot}이라 그런지 가게가 묘하게 조용하네요.`,
-          blunt: `...계속 해.`,
-          noble: `흥미로운 시각이군. 이 변방에도 별 얘기가 다 도는 모양이야.`,
-          weary: `글쎄요... 요즘은 다들 먹고살기 퍽퍽해서 그런가 봐요.`
-        })
-      },
-      {
-        n: `${dName}이(가) 눈을 가늘게 뜨고 너를 살핀다.`,
-        d: toneLine(guest, {
-          rough: `그런 얘기를 아무한테나 막 꺼내도 되는 거야, ${playerProfile.name}?`,
-          polite: `그 얘기, 여기 손님들한테도 자주 하세요?`,
-          blunt: `입조심하는 편이 좋을 텐데.`,
-          noble: `자네, 생각보다 눈치가 빠르군.`,
-          weary: `뭐, 그런 얘기도 다 지나고 나면 별거 아니더라고요.`
-        })
-      },
-      {
-        n: `${dName}이(가) 젖은 소매를 털며 짧게 한숨을 쉰다.`,
-        d: toneLine(guest, {
-          rough: `이 동네에서 믿을 건 은화 무게뿐이야.`,
-          polite: `그래도 여기 불빛 보니까 좀 마음이 놓이네요.`,
-          blunt: `별수 없지.`,
-          noble: `세상사가 원래 뜻대로 굴러가진 않는 법일세.`,
-          weary: `아무튼... 오늘 하루만 무사히 넘겼으면 좋겠네.`
-        })
-      }
-    ];
-    const r = pickRand(replies);
-    return { narration: r.n, dialogue: r.d, ops };
   }
 
   /* =========================================================
@@ -4072,31 +3930,29 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     if (!seat || !guest || !dish) return;
     const dName = getDisplayName(guest);
     if (seat.mealState === 'eating' || seat.mealState === 'lingering') {
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '배불러서 더 못 먹어.', polite: '아, 이미 배가 불러서 괜찮아요.', blunt: '배불러.', noble: '이미 충분하네.', weary: '배가 차서 더는 못 먹겠네요.' }) });
-      renderCounter(); return;
+      toast('이미 식사를 마쳤거나 식사 중인 손님입니다.'); return;
     }
     if (!isFree && guest.wallet < dish.price) {
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: `${dish.price}닢? 야, 내 주머니에 그 돈 없어.`, polite: `은화 ${dish.price}닢이요? 죄송한데 지금 그만큼은 없어요.`, blunt: `돈 모자라. ${dish.price}닢은 없어.`, noble: `흠, 지금 수중에 ${dish.price}닢이 부족하군.`, weary: `아이고... 주머니에 ${dish.price}닢까지 없는데.` }) });
+      seat.logs.push({ type: 'sys', text: `${dName} 소지금 부족 (보유 ${guest.wallet}닢 / 정가 ${dish.price}닢)` });
       renderCounter(); return;
     }
     if (isFree && guest.suspicion >= 55) {
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '초면에 공짜 밥? 뭐 탔냐? 안 먹어.', polite: '공짜라니 좀 이상한데요... 괜찮아요, 안 먹을게요.', blunt: '공짜는 안 먹어.', noble: '수상한 호의는 사양하겠네.', weary: '공짜 밥은 좀 찜찜한데... 됐어요.' }) });
+      seat.logs.push({ type: 'sys', text: `경계심이 높아 무료 서비스를 거절함 (의심 ${guest.suspicion}%)` });
       renderCounter(); return;
     }
     if (dish.grotesque) {
       state.tray.splice(trayIdx, 1); guest.affinity = clamp(guest.affinity - 15, 0, 100);
-      seat.logs.push({ type: 'narr', text: `${dName}이(가) ${dish.name}을(를) 한 숟가락 뜨더니 뱉어낸다.` });
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '야, 이게 사람이 먹을 거냐? 돈 못 내!', polite: '으악, 이게 무슨 맛이에요? 죄송하지만 돈은 못 내겠어요.', blunt: '...못 먹겠다. 값 못 쳐.', noble: '이걸 음식이라고 내온 건가? 치우게!', weary: '우욱... 이건 진짜 못 넘기겠네.' }) });
+      seat.logs.push({ type: 'trigger', text: `괴식 서빙 여파 · ${dName} 호감 -15 · 결제 거부` });
       renderAll(); return;
     }
     state.tray.splice(trayIdx, 1); seat.mealState = 'eating'; seat.orderText = '';
     if (isFree) {
       guest.affinity = clamp(guest.affinity + 12, 0, 100); guest.favor = (guest.favor || 0) + 1;
       guest.memories.unshift(`공짜로 ${dish.name}을(를) 대접받음.`);
-      seat.logs.push({ type: 'narr', text: `${dish.name}을(를) 서비스로 내어주자 ${dName}의 눈빛이 누그러진다.` });
+      seat.logs.push({ type: 'trigger', text: `${dish.name} 무료 서빙 · 호감 +12` });
     } else {
       guest.wallet -= dish.price; state.silver += dish.price; Sound.play('coin'); scatterCoins(1.3);
-      seat.logs.push({ type: 'narr', text: `${dName}이(가) 은화 ${dish.price}닢을 놓고 ${dish.name}을(를) 먹기 시작한다.` });
+      seat.logs.push({ type: 'trigger', text: `${dish.name} 결제 +${dish.price}닢` });
     }
     advanceTurnClock(5);
     autoSaveSlot0(); renderAll();
@@ -4113,20 +3969,15 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       rm.guestId = guest.id; rm.paid = !free; rm.note = free ? '무료 숙박' : `숙박비 ${rm.rate}닢`;
       if (!free) { state.silver += rm.rate; Sound.play('coin'); scatterCoins(1.1); }
       state.seats[ui.selectedSeat] = null; Sound.play('bell');
-      toast(`🔑 ${dName}에게 2층 ${rm.num}호실 열쇠를 건넸습니다.`); renderAll(); return;
+      toast(`🔑 ${dName} → 2층 ${rm.num}호실 입실`); renderAll(); return;
     }
     if (guest.roomWant === 'none' && !free) {
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '됐어, 오늘 여기서 안 자.', polite: '괜찮아요, 오늘은 다른 데로 가야 해서요.', blunt: '방은 필요 없어.', noble: '사양하겠네. 여기서 묵을 생각은 없어.', weary: '고마운데, 오늘은 그냥 가야 돼요.' }) });
+      seat.logs.push({ type: 'sys', text: `숙박 의사 없음 (무료 제안 시 재고 가능)` });
       renderCounter(); return;
     }
     guest.roomAgreed = true;
-    seat.logs.push({
-      type: 'dial', who: dName,
-      text: free
-        ? toneLine(guest, { rough: '공짜로 재워준다고? 좋지, 열쇠 줘.', polite: '정말 공짜로요? 감사해요, 열쇠 주세요.', blunt: '...고맙다. 열쇠 줘.', noble: '호의라면 받아두지. 열쇠를 건네게.', weary: '정말 고마워요... 열쇠 좀 주실래요?' })
-        : toneLine(guest, { rough: `${rm.rate}닢이면 괜찮네. 열쇠 줘.`, polite: `${rm.rate}닢이면 묵을게요! 열쇠 부탁해요.`, blunt: `${rm.rate}닢, 알았어. 열쇠.`, noble: `${rm.rate}닢이라. 합리적이군, 열쇠를 주게.`, weary: `다행이네, ${rm.rate}닢이면 묵을게요. 열쇠 주세요.` })
-    });
-    toast('숙박 합의됨! 서랍에서 [열쇠 건네기]를 누르세요.'); renderAll();
+    seat.logs.push({ type: 'trigger', text: `🔑 ${free ? '무료 숙박' : `${rm.rate}닢 숙박`} 합의 · [열쇠 건네기] 가능` });
+    renderAll();
   }
 
   function politeSendOff() {
@@ -4135,14 +3986,13 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     if (!seat || !guest) return;
     const dName = getDisplayName(guest);
     if (seat.mealState === 'passed_out') {
-      seat.logs.push({ type: 'narr', text: `${dName}의 어깨를 흔들었지만 웅얼거리기만 한다.` }); renderCounter(); return;
+      seat.logs.push({ type: 'sys', text: `${dName} 만취 기절 상태 — 퇴장 불가` }); renderCounter(); return;
     }
     if (seat.mealState === 'refusing_to_leave' || (guest.traits || []).includes('양아치')) {
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '왜 나가래? 아직 더 있다 갈 거야.', polite: '조금만 더 있다 가면 안 될까요?', blunt: '아직 안 가.', noble: '손님을 내모는 건가? 아직 볼일이 남았네.', weary: '조금만 더 쉬고 갈게요...' }) });
-      renderCounter(); return;
+      seat.logs.push({ type: 'sys', text: `${dName} 자리 버팀 — [내쫓기] 판정 필요` }); renderCounter(); return;
     }
     state.seats[ui.selectedSeat] = null; Sound.play('bell');
-    toast(`👋 ${dName}을(를) 정중히 배웅했습니다.`); renderAll();
+    toast(`👋 ${dName} 배웅 완료`); renderAll();
   }
 
   function attemptEvict() {
@@ -4155,11 +4005,11 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     seat.logs.push({ type: 'roll', text: `🎲 퇴거 판정: ${roll} / ${pct}% (${TIER_INFO[guest.tier].label})` });
     if (roll <= pct) {
       state.seats[ui.selectedSeat] = null; Sound.play('bell');
-      toast(`🚪 ${dName}을(를) 내쫓았습니다.`);
+      toast(`🚪 ${dName} 퇴거 성공`);
     } else {
       seat.standoff = true; triggerShock();
-      seat.logs.push({ type: 'dial', who: dName, text: toneLine(guest, { rough: '네가 뭔데 날 쫓아내? 오늘 가게 박살 좀 내줄까?', polite: '지금 저한테 손대신 거예요? 가만 안 있을 겁니다!', blunt: '손 떼. 후회하기 전에.', noble: '감히 나를 건드렸겠다? 대가를 치러야 할 걸세.', weary: '건드리지 말라고 했잖아... 진짜 해볼래?' }) });
-      toast('⚔ 퇴거 실패! 대치 상태 돌입. 서랍에서 무기로 대응하세요!');
+      seat.logs.push({ type: 'trigger', text: `⚔ 퇴거 실패 · ${dName} 대치 돌입` });
+      toast('⚔ 퇴거 실패! 무기 거치대로 대응하세요.');
     }
     renderAll();
   }
@@ -4176,12 +4026,12 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     if (weaponId === 'pepper' && state.consumables.pepper > 0) state.consumables.pepper--;
     if (roll <= pct) {
       state.seats[ui.selectedSeat] = null; Sound.play('bell');
-      toast(`⚔ ${w.name}으로 ${dName}을(를) 제압해 몰아냈습니다!`);
+      toast(`⚔ ${w.name}으로 ${dName} 제압 성공`);
     } else {
       triggerShock(); state.innkeeperInjured = true;
       const dmg = Math.min(state.silver, 8); state.silver -= dmg;
-      seat.logs.push({ type: 'narr', text: `${dName}의 반격에 밀려 부상을 입었다! (피해 -${dmg}닢)` });
-      toast('⚠ 반격당해 부상을 입었습니다! 보급 상점에서 붕대를 구하세요.');
+      seat.logs.push({ type: 'trigger', text: `반격 부상 · 은화 -${dmg}닢` });
+      toast('⚠ 반격당해 부상을 입었습니다.');
     }
     renderAll();
   }
@@ -4360,21 +4210,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
         orderText: morningMenu, desiredTaste: ['온기'], standoff: false, hasUnread: sIdx !== 0,
         logs: [
           { type: 'narr', text: `2층 ${item.roomNum}호실 계단에서 발소리가 들린다. 묵었던 ${gName}이(가) 아침 식사를 하러 내려온다.` },
-          { type: 'dial', who: gName, text: item.checkedOut
-            ? toneLine(g, {
-                rough: `잘 잤어. 출발하기 전에 ${morningMenu} 한 그릇만 먹고 갈게.`,
-                polite: `덕분에 잘 잤어요! 길 떠나기 전에 ${morningMenu} 하나만 부탁해요.`,
-                blunt: `잘 잤다. 떠나기 전에 ${morningMenu} 하나.`,
-                noble: `편히 쉬었네. 떠나기 전 ${morningMenu} 한 그릇 내오게.`,
-                weary: `으으, 그나마 좀 잤네... 떠나기 전에 ${morningMenu} 하나만 줘요.`
-              })
-            : toneLine(g, {
-                rough: `하루 더 묵을 거야. 아침부터 속 쓰린데 ${morningMenu} 하나 줘.`,
-                polite: `좋은 아침이에요. 오늘도 하루 더 묵으려고요. ${morningMenu} 될까요?`,
-                blunt: `하루 더 묵는다. ${morningMenu} 하나.`,
-                noble: `하루 더 머물 예정일세. 아침으로 ${morningMenu} 준비하게.`,
-                weary: `오늘도 여기 더 있어야겠네... 속 좀 풀게 ${morningMenu} 하나만.`
-              }) }
+          { type: 'trigger', text: `2층 ${item.roomNum}호실 투숙객 · 아침 주문: ${morningMenu} (${item.checkedOut ? '체크아웃 예정' : '연박'})` }
         ]
       };
       lines.push(`🍳 2층 ${item.roomNum}호실 ${gName}이(가) 아침 식사하러 내려왔습니다.`);
@@ -4550,16 +4386,32 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     if (!seat) {
       logEl.innerHTML = `<div class="log-sys">이 자리는 비어 있습니다. 다른 좌석을 보거나 [+ 행동]에서 지켜보기/마감을 선택하세요.</div>`;
     } else {
-      logEl.innerHTML = seat.logs.map(l => {
-        if (l.type === 'narr') return `<div class="log-item log-narr">${escapeHtml(l.text)}</div>`;
-        if (l.type === 'dial') return `<div class="log-item log-dial"><span class="who">${escapeHtml(l.who)}</span>“${escapeHtml(l.text)}”</div>`;
-        if (l.type === 'player') return `<div class="log-item log-player">${escapeHtml(l.text)}</div>`;
-        if (l.type === 'event') return `<div class="log-item log-event-card ${l.shock ? 'shock' : ''}"><div class="log-event-head">🎲 ${escapeHtml(l.title)}</div><div>${escapeHtml(l.text)}</div></div>`;
-        if (l.type === 'trigger') return `<div class="log-item log-trigger">⚡ ${escapeHtml(l.text)}</div>`;
-        if (l.type === 'roll') return `<div class="log-item log-roll">${escapeHtml(l.text)}</div>`;
-        return `<div class="log-item log-sys">${escapeHtml(l.text)}</div>`;
+      const clearBar = seat.logs.length
+        ? `<div class="between" style="margin-bottom:2px;"><span class="muted" style="font-size:10px;">로그 ${seat.logs.length}줄</span><button type="button" class="btn sm" id="btnClearSeatLogs" style="height:20px;padding:0 6px;font-size:10px;">🗑 로그 비우기</button></div>`
+        : '';
+      const rows = seat.logs.map((l, idx) => {
+        const del = `<button type="button" class="log-del-btn" data-dellog="${idx}" title="이 줄 삭제">✕</button>`;
+        if (l.type === 'narr') return `<div class="log-item log-narr">${escapeHtml(l.text)}${del}</div>`;
+        if (l.type === 'dial') return `<div class="log-item log-dial"><span class="who">${escapeHtml(l.who)}</span>“${escapeHtml(l.text)}”${del}</div>`;
+        if (l.type === 'player') return `<div class="log-item log-player">${escapeHtml(l.text)}${del}</div>`;
+        if (l.type === 'event') return `<div class="log-item log-event-card ${l.shock ? 'shock' : ''}"><div class="log-event-head">🎲 ${escapeHtml(l.title)}</div><div>${escapeHtml(l.text)}</div>${del}</div>`;
+        if (l.type === 'trigger') return `<div class="log-item log-trigger">⚡ ${escapeHtml(l.text)}${del}</div>`;
+        if (l.type === 'roll') return `<div class="log-item log-roll">${escapeHtml(l.text)}${del}</div>`;
+        return `<div class="log-item log-sys">${escapeHtml(l.text)}${del}</div>`;
       }).join('');
+      logEl.innerHTML = clearBar + rows;
       logEl.scrollTop = logEl.scrollHeight;
+      const cBtn = document.getElementById('btnClearSeatLogs');
+      if (cBtn) cBtn.onclick = () => { seat.logs = []; autoSaveSlot0(); renderCounter(); };
+      logEl.querySelectorAll('[data-dellog]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const i = Number(btn.dataset.dellog);
+          seat.logs.splice(i, 1);
+          autoSaveSlot0();
+          renderCounter();
+        };
+      });
     }
   }
 
@@ -4601,6 +4453,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       <button class="drawer-btn" id="actObserve">👀 지켜보기 (+1시간)</button>
       <button class="drawer-btn" id="actOvertime">⏰ ${isOtActive ? `오버타임 (${formatClock(state.overtimeLimit)})` : '오버타임 (+2시간)'}</button>
       ${isOtActive ? `<button class="drawer-btn danger" id="actCancelOt">✖ 오버타임 취소</button>` : ''}
+      <button class="drawer-btn danger" id="actClearLogs">🗑 대화 로그 비우기</button>
       <button class="drawer-btn" id="actCloseDay">🌙 마감 · 다음 날</button>
     </div>` : `<div class="card" style="border-color:var(--danger);background:var(--danger-soft);">
       <strong style="color:#ffd1cc;">⚔ ${escapeHtml(getDisplayName(guest))}과(와) 대치 중!</strong>
@@ -4647,6 +4500,8 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       if (otBtn) otBtn.onclick = () => { closeDrawer(); grantOvertime(); };
       const cOtBtn = document.getElementById('actCancelOt');
       if (cOtBtn) cOtBtn.onclick = () => { closeDrawer(); cancelOvertime(); };
+      const clBtn = document.getElementById('actClearLogs');
+      if (clBtn) clBtn.onclick = () => { seat.logs = []; autoSaveSlot0(); closeDrawer(); renderCounter(); toast('대화 로그를 비웠습니다.'); };
       document.getElementById('actCloseDay').onclick = () => { closeDrawer(); advanceDay(); };
       const gBtn = document.getElementById('actGamble');
       if (gBtn) gBtn.onclick = () => { closeDrawer(); document.getElementById('chatInput').value = '8은화 걸고 주사위 내기 한 판 하시겠소?'; handleChatSend(); };
