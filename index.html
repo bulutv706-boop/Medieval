@@ -817,6 +817,58 @@ if ('serviceWorker' in navigator) {
     }
     .toast.undo-toast { border-color: #f0b865; background: rgba(40,26,17,0.98); }
     .toast.err-toast  { border-color: var(--danger); background: rgba(58,18,16,0.98); color: #ffd7d3; }
+    /* === [PATCH 1] 턴제 시간 칩 + 관성 슬라이드 HoI4 이벤트 팝업 === */
+.hud-clock-pill {
+  font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 99px;
+  background: rgba(214, 154, 74, 0.14); border: 1px solid var(--border-soft);
+  color: #f3dfb8; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+}
+.hud-clock-pill.overtime {
+  background: rgba(158, 54, 66, 0.25); border-color: var(--danger); color: #ffd7d3;
+}
+.event-overlay {
+  position: fixed; inset: 0; z-index: 88;
+  display: none; align-items: center; justify-content: center;
+  padding: 14px; background: rgba(6, 4, 3, 0.74);
+  backdrop-filter: blur(2px);
+}
+.event-overlay.open { display: flex; }
+.event-card {
+  width: 100%; max-width: 396px; max-height: 88dvh; overflow-y: auto;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255,250,238,0.42), transparent 65%),
+    linear-gradient(180deg, #efe4ce 0%, #e1d0b0 100%);
+  color: #2a2017; border: 2.5px solid #523b26; border-radius: 6px;
+  box-shadow: 0 22px 46px rgba(0,0,0,0.88), inset 0 0 22px rgba(120,90,55,0.22);
+  padding: 13px; transform-origin: 50% 92%; will-change: transform, opacity;
+}
+@keyframes eventSlideInertiaIn {
+  0%   { transform: translate3d(115vw, -8px, 0) rotate(5deg); opacity: 0.75; }
+  48%  { transform: translate3d(-12px, 0, 0) rotate(-8.5deg); opacity: 1; }
+  68%  { transform: translate3d(5px, 0, 0) rotate(2.8deg); }
+  84%  { transform: translate3d(-2px, 0, 0) rotate(-1deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+}
+@keyframes eventSlideOut {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+  30%  { transform: translate3d(10px, 0, 0) rotate(2deg); }
+  100% { transform: translate3d(-115vw, 10px, 0) rotate(-9deg); opacity: 0.4; }
+}
+.event-card.entering { animation: eventSlideInertiaIn 0.56s cubic-bezier(0.22, 0.9, 0.32, 1) forwards; }
+.event-card.leaving  { animation: eventSlideOut 0.32s cubic-bezier(0.4, 0, 0.85, 0.2) forwards; }
+body.reduced-motion .event-card.entering,
+body.reduced-motion .event-card.leaving { animation: none !important; }
+.event-art-box {
+  width: 112px; height: 84px; flex-shrink: 0; border-radius: 4px;
+  border: 1.5px solid #5c432b; background: #211913; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.event-choice-btn {
+  width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px;
+  background: rgba(249, 242, 227, 0.92); border: 1.5px solid #7d6245;
+  color: #2a2017; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.event-choice-btn:active { transform: scale(0.98); }
   </style>
 </head>
 <body data-mode="normal">
