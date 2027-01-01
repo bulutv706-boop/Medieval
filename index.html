@@ -882,6 +882,9 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
         <button class="hud-weather-pill" id="hudWeatherPill" title="오늘의 날씨">1일차·밤·🌧보슬비</button>
         <span class="hud-coin">🪙 <span id="hudSilver">48</span></span>
         <button class="hud-mode-pill" id="hudModePill">정통 주막</button>
+                <button class="hud-clock-pill" id="hudClockPill" title="1턴=30분">07:00</button>
+        <button class="icon-btn" id="btnOvertime" title="오버타임 (+2시간)">⏰</button>
+        <button class="icon-btn" id="btnEarlyClose" title="조기 마감">🌙</button>
       </div>
       <div class="top-right">
         <button class="icon-btn" id="btnSound" title="효과음">🔇</button>
@@ -3825,6 +3828,250 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     } catch (e) {
       showDiagError(e.message || '초기화 오류');
     }
+  };
+    /* =========================================================
+     [PATCH 4] 턴제 시계(07:00~24:00) · 주인공 커스텀 · 신원 비공개 · HoI4 팝업
+  ========================================================= */
+  const PC_PROFILE_KEY = 'gbt_player_profile_v1';
+  const HIDDEN_DOSSIER_KEY = 'gbt_hidden_dossier_v1';
+  const FANTASY_NAMES = ['톨렌', '바렌', '세드릭', '카엘', '마레크', '에렌', '오린', '다리아', '베라', '루시아', '이졸데', '발렌'];
+
+  let playerProfile = { name: '주인장', gender: '중립' };
+  try {
+    const savedPc = JSON.parse(localStorage.getItem(PC_PROFILE_KEY) || 'null');
+    if (savedPc?.name) playerProfile = { name: String(savedPc.name).slice(0, 16), gender: savedPc.gender || '중립' };
+  } catch {}
+
+  let hiddenDossier = {};
+  let currentEventCtx = null;
+
+  function ensureTimeState() {
+    if (typeof state.clockMinutes !== 'number') state.clockMinutes = 7 * 60; // 07:00
+    if (typeof state.overtimeLimit !== 'number') state.overtimeLimit = 24 * 60; // 24:00
+    if (typeof state.spawnedTonight !== 'number') state.spawnedTonight = 0;
+  }
+
+  function formatClock(mins) {
+    const m = ((mins % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(m / 60)).padStart(2, '0');
+    const mm = String(m % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function syncClockHud() {
+    ensureTimeState();
+    const pill = document.getElementById('hudClockPill');
+    if (!pill) return;
+    const isOt = state.overtimeLimit > 24 * 60;
+    pill.textContent = `${formatClock(state.clockMinutes)}${isOt ? '·OT' : ''}`;
+    pill.classList.toggle('overtime', isOt || state.clockMinutes >= state.overtimeLimit - 60);
+    state.timeSlot = state.clockMinutes < 12 * 60 ? '아침'
+      : state.clockMinutes < 18 * 60 ? '낮'
+      : state.clockMinutes < 24 * 60 ? '밤' : '심야';
+  }
+
+  async function saveHiddenDossier(personId, entry) {
+    hiddenDossier[personId] = { ...(hiddenDossier[personId] || {}), ...entry };
+    await idbSet('saves', HIDDEN_DOSSIER_KEY, hiddenDossier);
+  }
+
+  function maskGuestIdentity(guest) {
+    if (!guest) return;
+    if (!guest.publicLabel) guest.publicLabel = guest.name;
+    if (!guest.realName) guest.realName = guest.name;
+    if (typeof guest.knownName !== 'boolean') guest.knownName = guest.relation === '단골';
+  }
+
+  function refreshAllIdentityMasks() {
+    Object.values(state.people || {}).forEach(maskGuestIdentity);
+    const pill = document.getElementById('guestPillBtn');
+    const seat = getSeat();
+    const guest = getGuest();
+    if (seat && guest && pill) {
+      maskGuestIdentity(guest);
+      const shownName = guest.knownName ? guest.realName : (guest.publicLabel || '익명의 손님');
+      pill.innerHTML = `<span class="tier-chip">T${guest.tier}</span><span>${escapeHtml(shownName)}</span>`;
+    }
+  }
+
+  function advanceTurnClock(deltaMins = 30) {
+    ensureTimeState();
+    state.clockMinutes += deltaMins;
+    syncClockHud();
+    if (state.clockMinutes >= state.overtimeLimit) {
+      toast('🌙 영업 마감 시각입니다. [조기 마감] 또는 [오버타임]을 선택하세요.');
+    }
+  }
+
+  function grantOvertime() {
+    ensureTimeState();
+    if (state.overtimeLimit >= 27 * 60) { toast('오버타임은 최대 03:00까지 연장 가능합니다.'); return; }
+    state.overtimeLimit += 120;
+    syncClockHud();
+    toast(`⏰ 오버타임 연장! 새 마감 시각: ${formatClock(state.overtimeLimit)}`);
+  }
+
+  function openHoI4EventPopup(ev) {
+    ensureTimeState();
+    const overlay = document.getElementById('eventOverlay');
+    const card = document.getElementById('eventCard');
+    if (!overlay || !card) return;
+    currentEventCtx = ev;
+    document.getElementById('evPopupTitle').textContent = ev.title || '밤의 전갈';
+    document.getElementById('evPopupMeta').textContent = `${formatClock(state.clockMinutes)} · ${ev.category || '사건'}`;
+    document.getElementById('evPopupBody').textContent = ev.body || '';
+    document.getElementById('evPopupArt').innerHTML = imageCache.slot_event_art
+      ? `<img src="${imageCache.slot_event_art}" style="width:100%;height:100%;object-fit:cover;" />`
+      : `<svg viewBox="0 0 120 90" width="112" height="84"><rect width="120" height="90" fill="#231a14"/><path d="M18 72 L60 18 L102 72 Z" fill="none" stroke="#c99d59" stroke-width="2"/><circle cx="60" cy="54" r="7" fill="#d69a4a"/></svg>`;
+
+    const choicesEl = document.getElementById('evPopupChoices');
+    const choices = ev.choices || [
+      { label: '모른 척하고 잔을 닦는다', deltaSilver: 0, note: '사건을 흘려보냄' },
+      { label: '뒷문을 걸어잠그고 상황을 본다', deltaSilver: -2, note: '경계 강화' }
+    ];
+    choicesEl.innerHTML = choices.map((c, idx) => `<button class="event-choice-btn" type="button" data-evc="${idx}">${escapeHtml(c.label)}</button>`).join('');
+    choicesEl.querySelectorAll('[data-evc]').forEach(btn => {
+      btn.onclick = () => resolveHoI4Event(choices[Number(btn.dataset.evc)]?.label || '선택', false);
+    });
+
+    const inp = document.getElementById('evPopupCustomInput');
+    inp.value = '';
+    document.getElementById('evPopupCustomSend').onclick = () => {
+      const txt = inp.value.trim();
+      if (!txt) { toast('직접 입력할 행동이나 대사를 적어주세요.'); return; }
+      resolveHoI4Event(txt, true);
+    };
+
+    overlay.classList.add('open');
+    card.classList.remove('leaving', 'entering');
+    void card.offsetWidth;
+    Sound.play('bookSlide');
+    card.classList.add('entering');
+    setTimeout(() => Sound.play('bookSnap'), 270);
+  }
+
+  async function resolveHoI4Event(actionText, isCustom) {
+    const overlay = document.getElementById('eventOverlay');
+    const card = document.getElementById('eventCard');
+    const ev = currentEventCtx;
+    currentEventCtx = null;
+
+    let outcomeText = `${actionText} — 여파가 주막 공기에 남는다.`;
+    if (isCustom && ((cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim()))) {
+      try {
+        const sys = `주인장(${playerProfile.name}, 성별:${playerProfile.gender})의 돌발 사건 대응을 건조한 중세 느와르로 판정하라. JSON {"summary":"2문장 요약","silverDelta":0,"revealGuestId":""}` + buildLorebookInjection(actionText);
+        const res = await callAI(sys, `사건:${ev?.title || ''}\n내용:${ev?.body || ''}\n행동:${actionText}`);
+        if (res?.summary) outcomeText = res.summary;
+        if (res?.silverDelta) state.silver = Math.max(0, state.silver + clamp(Number(res.silverDelta) || 0, -20, 20));
+        if (res?.revealGuestId && state.people[res.revealGuestId]) state.people[res.revealGuestId].knownName = true;
+      } catch {}
+    }
+
+    const seat = getSeat();
+    if (seat) seat.logs.push({ type: 'event', title: ev?.title || '사건 결과', text: outcomeText, shock: !!ev?.shock });
+    state.events.unshift({ id: uid(), category: 'case', title: ev?.title || '사건', detail: outcomeText, day: state.day, status: '기록됨' });
+
+    card.classList.remove('entering');
+    card.classList.add('leaving');
+    Sound.play('paper');
+    setTimeout(() => {
+      overlay.classList.remove('open');
+      card.classList.remove('leaving');
+      advanceTurnClock(30);
+      autoSaveSlot0();
+      renderAll();
+    }, 310);
+  }
+
+  function openCharCreateModal() {
+    document.getElementById('pcNameInput').value = playerProfile.name;
+    document.getElementById('pcGenderSelect').value = playerProfile.gender;
+    document.getElementById('charCreateModal').classList.add('open');
+  }
+
+  function hookPatch4() {
+    const topLeft = document.querySelector('.top-left');
+    if (topLeft && !document.getElementById('hudClockPill')) {
+      const clk = document.createElement('button');
+      clk.className = 'hud-clock-pill'; clk.id = 'hudClockPill'; clk.title = '주인공 프로필/시간';
+      clk.onclick = openCharCreateModal;
+      topLeft.appendChild(clk);
+    }
+    const topRight = document.querySelector('.top-right');
+    if (topRight && !document.getElementById('btnOvertime')) {
+      const ot = document.createElement('button');
+      ot.className = 'icon-btn'; ot.id = 'btnOvertime'; ot.title = '오버타임 (+2시간)'; ot.textContent = '⏰';
+      ot.onclick = grantOvertime;
+      const ec = document.createElement('button');
+      ec.className = 'icon-btn'; ec.id = 'btnEarlyClose'; ec.title = '조기 마감'; ec.textContent = '🌙';
+      ec.onclick = () => advanceDay();
+      topRight.prepend(ec); topRight.prepend(ot);
+    }
+
+    document.getElementById('btnPcRandomName').onclick = () => {
+      document.getElementById('pcNameInput').value = FANTASY_NAMES[Math.floor(Math.random() * FANTASY_NAMES.length)];
+    };
+    document.getElementById('btnPcSave').onclick = () => {
+      const nm = document.getElementById('pcNameInput').value.trim() || '주인장';
+      const gd = document.getElementById('pcGenderSelect').value || '중립';
+      playerProfile = { name: nm.slice(0, 16), gender: gd };
+      try { localStorage.setItem(PC_PROFILE_KEY, JSON.stringify(playerProfile)); } catch {}
+      document.getElementById('charCreateModal').classList.remove('open');
+      toast(`🕯 주인장 프로필 저장: ${playerProfile.name} (${playerProfile.gender})`);
+    };
+
+    const btnSend = document.getElementById('btnSend');
+    if (btnSend && !btnSend.dataset.p4Bound) {
+      btnSend.dataset.p4Bound = '1';
+      btnSend.addEventListener('click', () => {
+        setTimeout(() => {
+          advanceTurnClock(30);
+          refreshAllIdentityMasks();
+          const guest = getGuest();
+          if (guest && !guest.knownName && guest.affinity >= 70 && Math.random() < 0.35) {
+            guest.knownName = true;
+            toast(`🔓 ${guest.publicLabel}이(가) 이름을 밝혔다: ${guest.realName}`);
+            refreshAllIdentityMasks();
+          }
+          if (state.clockMinutes >= 19 * 60 && Math.random() < 0.14 && !document.getElementById('eventOverlay').classList.contains('open')) {
+            openHoI4EventPopup({
+              title: '빗속의 밀서',
+              category: '돌발 사건',
+              body: '기름종이에 싸인 봉투가 창틀 틈으로 밀려 들어왔다. 발신인은 적혀 있지 않다.',
+              choices: [
+                { label: '인장을 뜯어 읽는다' },
+                { label: '화덕 불길에 던져 넣는다' }
+              ]
+            });
+          }
+        }, 120);
+      });
+    }
+
+    const origAdvanceDay = advanceDay;
+    advanceDay = function patchedAdvanceDay() {
+      origAdvanceDay();
+      state.clockMinutes = 7 * 60;
+      state.overtimeLimit = 24 * 60;
+      state.spawnedTonight = 0;
+      syncClockHud();
+      refreshAllIdentityMasks();
+    };
+  }
+
+  const prevOnload = window.onload;
+  window.onload = async () => {
+    if (prevOnload) await prevOnload();
+    hiddenDossier = (await idbGet('saves', HIDDEN_DOSSIER_KEY)) || {};
+    for (const p of Object.values(state.people || {})) {
+      maskGuestIdentity(p);
+      await saveHiddenDossier(p.id, { realName: p.realName, tier: p.tier, traits: p.traits });
+    }
+    ensureTimeState();
+    hookPatch4();
+    syncClockHud();
+    refreshAllIdentityMasks();
+    if (!localStorage.getItem(PC_PROFILE_KEY)) openCharCreateModal();
   };
 })();
 </script>
