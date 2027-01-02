@@ -5154,7 +5154,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
           <div class="row"><button class="btn sm" data-paud="${sl.key}">▶</button><button class="btn sm" data-uaud="${sl.key}">올리기</button>${audioCache[sl.key] ? `<button class="btn sm danger" data-daud="${sl.key}">초기화</button>` : ''}</div>
         </div>`).join('')}
       </div>
-      <div class="card">
+            <div class="card">
         <div class="card-title">🤖 AI API 설정 (OpenRouter 우선)</div>
         <select class="field-select" id="setProvider">
           <option value="openrouter" ${cfg.provider === 'openrouter' ? 'selected' : ''}>OpenRouter (추천)</option>
