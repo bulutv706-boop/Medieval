@@ -3515,7 +3515,7 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
     return merged;
   }
 
-  async function generateAIDossierForContext(existingGuest = null) {
+  async function generateAIDossierForContext(existingGuest = null, roleOverride = 'director') {
     const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
     if (!hasAI) return null;
     const menuList = state.menu.map(m => m.name).join(', ');
@@ -3553,7 +3553,7 @@ JSON 형식:
     const userP = existingGuest
       ? `기존 손님(${existingGuest.publicLabel}, 성별:${existingGuest.gender}, T${existingGuest.tier})의 상세 비공개 인물 파일을 자연스럽게 확장 생성하라. 실명은 ${existingGuest.realName} 유지.`
       : `현재시각:${formatClock(state.clockMinutes)}(${state.timeSlot}), 날씨:${state.weather}, 가게노선:${STORE_MODES[state.mode].name}, 주인장:${playerProfile.name}(${playerProfile.gender}), 메뉴:[${menuList}]`;
-    const aiBuilt = await callAI(sys, userP, 'director');
+    const aiBuilt = await callAI(sys, userP, roleOverride);
     if (aiBuilt && (aiBuilt.publicLabel || existingGuest)) {
       aiBuilt.generatedBy = 'AI 감독 생성';
       return aiBuilt;
@@ -3608,13 +3608,29 @@ JSON 형식:
       }
 
       let built = null;
+      let spawnErr = '';
       try {
-        built = await generateAIDossierForContext(null);
+        built = await generateAIDossierForContext(null, 'director');
       } catch (e) {
-        console.warn('[GBT Spawn AI fallback]', e);
+        spawnErr = e?.message || '감독 모델 오류';
+        console.warn('[GBT Spawn director failed, trying actor]', e);
+        if (getActiveModelId('director') !== getActiveModelId('actor')) {
+          try {
+            built = await generateAIDossierForContext(null, 'actor');
+            if (built) spawnErr = '';
+          } catch (e2) {
+            spawnErr = e2?.message || spawnErr;
+          }
+        }
       }
       const fallback = buildProceduralGuest();
-      if (!built || !built.publicLabel || !built.openingLine) built = fallback;
+      if (!built || !built.publicLabel || !built.openingLine) {
+        built = fallback;
+        const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
+        if (hasAI && spawnErr) {
+          toast(`⚠ AI 손님 생성 실패(${spawnErr}) — 기본 손님으로 대체됨`);
+        }
+      }
 
       // AI 응답 대기 이후 빈 자리 재확인 + 랜덤 배정 (1번석 덮어쓰기 방지)
       const freeNow = [0, 1, 2].filter(i => !state.seats[i]);
@@ -5609,6 +5625,11 @@ JSON 형식:
           <div class="row"><button class="btn sm" data-uslot="${sl.key}">올리기</button>${imageCache[sl.key] ? `<button class="btn sm danger" data-dslot="${sl.key}">삭제</button>` : ''}</div>
         </div>`).join('')}
       </div>
+      <div class="card" style="border-color:var(--border-soft);">
+        <div class="card-title">🚪 안전 저장 및 게임 종료</div>
+        <div class="muted" style="margin-bottom:6px;">모바일 뒤로가기 대신 이 버튼으로 저장 후 종료하면 화면 굳음·데이터 유실을 막을 수 있습니다.</div>
+        <button class="btn primary" id="btnSafeExit" style="width:100%;">💾 안전 저장 후 게임 종료</button>
+      </div>
       <div class="card" style="border-color:rgba(185,83,67,0.45);">
         <div class="card-title" style="color:#f4aca5;">🔄 게임 초기화 (Reset)</div>
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -5699,6 +5720,7 @@ JSON 형식:
     body.querySelectorAll('[data-dslot]').forEach(b => b.onclick = async () => {
       delete imageCache[b.dataset.dslot]; await idbDel('images', b.dataset.dslot); renderAll(); openSettingsModal();
     });
+    document.getElementById('btnSafeExit').onclick = () => safeExitGame();
     document.getElementById('btnResetRun').onclick = () => openResetConfirm('run');
     document.getElementById('btnResetSaves').onclick = () => openResetConfirm('saves');
     document.getElementById('btnResetFactory').onclick = () => openResetConfirm('factory');
@@ -5853,10 +5875,89 @@ JSON 형식:
       startWeatherCanvasLoop();
       resetIdleTimer();
       if (!localStorage.getItem(PC_PROFILE_KEY)) openCharCreateModal();
+
+      // 모바일 뒤로가기(popstate)로 화면이 굳는 현상 방지
+      try { history.pushState({ gbtGuard: true }, '', location.href); } catch {}
     } catch (e) {
       showDiagError(e.message || '초기화 오류');
     }
   };
+
+  async function safeExitGame() {
+    try {
+      await autoSaveSlot0();
+      await idbSet('saves', HIDDEN_DOSSIER_KEY, hiddenDossier);
+    } catch {}
+    ui.busy = false;
+    ui.transitioning = false;
+    try { window.close(); } catch {}
+    let ov = document.getElementById('safeExitOverlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'safeExitOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:999;background:#0e0b09;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:14px;';
+      ov.innerHTML = `
+        <div style="font-size:32px;">🕯</div>
+        <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:#f3dfb8;">회색 굽이 주막 영업 일지 저장 완료</div>
+        <div style="font-size:12.5px;color:#a89b8a;line-height:1.5;">현재 진행 상태가 안전하게 저장되었습니다.<br/>이제 브라우저 탭을 닫거나 앱을 종료하셔도 됩니다.</div>
+        <button class="btn primary" id="btnResumeFromExit" style="margin-top:6px;">🔄 주막으로 돌아가기</button>`;
+      document.body.appendChild(ov);
+      document.getElementById('btnResumeFromExit').onclick = () => {
+        ov.remove();
+        location.reload();
+      };
+    }
+  }
+
+  // 뒤로가기(bfcache) 복원 시 버튼 먹통/화면 굳음 방지
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      location.reload();
+    }
+  });
+
+  // 앱 전환 후 복귀 시 잠긴 UI 플래그 자동 해제
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      ui.busy = false;
+      ui.transitioning = false;
+      const btnSend = document.getElementById('btnSend');
+      if (btnSend) btnSend.disabled = false;
+      renderAll();
+    } else {
+      autoSaveSlot0();
+    }
+  });
+
+  // 안드로이드 뒤로가기 가로채기: 모달/서랍 먼저 닫고, 메인에서는 안전 종료 유도
+  let lastBackPress = 0;
+  window.addEventListener('popstate', () => {
+    const openModals = ['serveModal', 'saveModal', 'settingsModal', 'settlementModal', 'confirmModal', 'charCreateModal', 'gmDossierModal'];
+    const opened = openModals.find(id => document.getElementById(id)?.classList.contains('open'));
+    if (opened) {
+      document.getElementById(opened).classList.remove('open');
+      try { history.pushState({ gbtGuard: true }, '', location.href); } catch {}
+      return;
+    }
+    if (ui.drawerOpen) {
+      closeDrawer();
+      try { history.pushState({ gbtGuard: true }, '', location.href); } catch {}
+      return;
+    }
+    if (ui.screen !== 'counter') {
+      switchScreen('counter');
+      try { history.pushState({ gbtGuard: true }, '', location.href); } catch {}
+      return;
+    }
+    const now = Date.now();
+    if (now - lastBackPress < 2200) {
+      safeExitGame();
+    } else {
+      lastBackPress = now;
+      toast('뒤로가기를 한 번 더 누르면 안전하게 저장 후 종료합니다.');
+      try { history.pushState({ gbtGuard: true }, '', location.href); } catch {}
+    }
+  });
 })();
 </script>
 </body>
