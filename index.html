@@ -3529,16 +3529,7 @@ JSON 형식:
     const userP = existingGuest
       ? `기존 손님(${existingGuest.publicLabel}, 성별:${existingGuest.gender}, T${existingGuest.tier})의 상세 비공개 인물 파일을 자연스럽게 확장 생성하라. 실명은 ${existingGuest.realName} 유지.`
       : `현재시각:${formatClock(state.clockMinutes)}(${state.timeSlot}), 날씨:${state.weather}, 가게노선:${STORE_MODES[state.mode].name}, 주인장:${playerProfile.name}(${playerProfile.gender}), 메뉴:[${menuList}]`;
-    const aiBuilt = await callAI(sys, userP);
-    if (aiBuilt && (aiBuilt.publicLabel || existingGuest)) {
-      aiBuilt.generatedBy = 'AI 생성';
-      return aiBuilt;
-    }
-    return null;
-  }
-
-  async function maybeSpawnOrganicGuest(force = false) {
-    ensureTimeState();
+    maybeSpawnOrganicGuest
     const emptyIdx = state.seats.findIndex(s => !s);
     if (emptyIdx < 0) return false;
     if (!force && state.clockMinutes >= state.overtimeLimit) return false;
