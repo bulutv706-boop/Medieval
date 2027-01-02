@@ -1298,6 +1298,8 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
               <div class="counter-apron">
                 <div class="prop-drawer-lip" id="propDrawerLip" title="카운터 밑 서랍">▲ 서랍</div>
                 <div class="apron-time-group">
+                  <button type="button" class="apron-mini-btn" id="btnAutoTime" title="자동 시간 흐름 (일시정지/재생)">⏸</button>
+                  <button type="button" class="apron-mini-btn" id="btnSkipToEvent" title="다음 사건(손님/퇴장/이벤트)까지 넘기기">⏭</button>
                   <button type="button" class="apron-clock" id="apronClockBtn" title="클릭: 주인장 프로필 설정">07:00</button>
                   <button type="button" class="apron-mini-btn" id="btnOvertime" title="오버타임 (+2시간 연장)">⏰</button>
                   <button type="button" class="apron-mini-btn" id="btnEarlyClose" title="조기 마감 · 정산">🌙</button>
@@ -1550,9 +1552,9 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
   ========================================================= */
   const LOREBOOK_STORAGE_KEY = 'gray_bend_lorebook_v1';
   const DEFAULT_LOREBOOK = {
-    version: 2.5,
-    title: '회색 굽이 주막 현실 느와르 로어북',
-    systemPrompt: "너는 빗물, 젖은 목재, 식은 국물, 쇠 냄새가 섞인 중세 판타지 변방 주막 '회색 굽이'의 GM이다. 모든 등장인물(단역·익명 손님·무장 세력 포함)은 각자의 생계, 피로, 체면, 소지품, 비밀을 가진 살아 있는 인간이다. 영웅담, 훈계, 도덕적 설교는 절대 쓰지 마라. 사건을 억지로 정리하거나 교훈을 주지 말고, 현실적인 인과와 생활감 있는 반응만 건조하게 묘사하라.",
+    version: 3.0,
+    title: '아르케일리아 · 회색 굽이 주막 v3 로어북',
+    systemPrompt: "너는 푸른 달 '실라'와 붉은 달 '루네'가 뜨는 아르케일리아 대륙 미확정 지대 변방 주막 '회색 굽이'의 GM이다. 삼백 년 전 그라나도에서 부활한 마왕 카르디엘의 여파로 에테르 샘이 오염되어 마의 던전이 생겼으나, 어느 세력도 대륙을 완전히 삼키지 못한 틈에서 로데시아(계급·신앙·암투), 실피리안(하이 엘프·폐쇄성), 그란델 함머(드워프·마공학·물가), 프리포트(상인연합·이중장부), 그라나도(오염지대·변이 재료)가 얽힌다. 모든 등장인물과 단역 NPC는 각자의 생계, 피로, 체면, 소지품, 비밀, 식성(괴식 취향 포함)을 지닌 인간/종족이다. 영웅담, 훈계, 도덕적 설교는 금지하고 현실적인 인과와 생활감만 건조하게 묘사하라.",
     styleRules: [
       "[한국어 문체 핵심] 번역투를 철저히 금지한다. '당신', '그녀', '그것', '~하는 것 같다', '~에 불과하다', '흥미롭군', '마치 ~처럼', '내면의 ~' 같은 직역 표현과 영미/중화권 소설 어투를 쓰지 마라.",
       "[어미 다양화] 모든 NPC가 똑같이 '~하오', '~주쇼', '~군' 하오체만 쓰지 마라. 각 인물의 [말투 규칙]과 나이·계급·성격에 따라 반말('~야/~냐/줘'), 투박한 존대('~요/~주세요'), 짧은 단답('~네/~지'), 권위적 하대('~게/~라')를 철저히 갈라라.",
@@ -1595,6 +1597,16 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
         id: 'intimacy',
         keys: ['방', '객실', '남겨', '혼자', '약속', '비밀', '따라가'],
         content: '단둘이 남는 상황이나 심야 동행은 친밀도와 위험도가 동시에 증폭된다. 상대의 성향(과묵·계산적·집착·호의)에 맞게 온도 차이를 두어라.'
+      },
+      {
+        id: 'archelia-factions',
+        keys: ['로데시아', '실피리안', '그란델', '프리포트', '그라나도', '실라', '루네', '에테르'],
+        content: '신성 로데시아 기사단과 그라나도 오염지대 밀수꾼이 같은 카운터에 앉아도 즉석 난투는 드물다. 프리포트 상인 장부와 그란델 마공학 물가가 변방 경제를 좌우하며, 루네 달이 짙을수록 변이 재료와 괴식 취향 손님이 늘어난다.'
+      },
+      {
+        id: 'grotesque-taste',
+        keys: ['괴식', '음지', '광신', '실험', '젤리', '버섯', '마력'],
+        content: '일반 손님은 괴식이나 부패 기류에 반감·항의를 보이지만, 괴식미식가·음지탐닉·광신 성향 손님은 오히려 흥미를 느끼고 팁을 얹어주기도 한다.'
       }
     ]
   };
@@ -2152,9 +2164,9 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
 
   const TECH_TREE = {
     kitchen: [
-      { id: 'k1', name: '무쇠 솥 & 화덕 보강', cost: 22, desc: '트레이 4→5칸, 국물 만족도 상승.' },
-      { id: 'k2', name: '벽돌 오븐 & 훈연기', cost: 36, req: 'k1', desc: '구이·고기 메뉴 단가 상승.' },
-      { id: 'k3', name: '지하 얼음 창고 & 향신료 선반', cost: 52, req: 'k2', desc: '부패 방지, 고급 요리 품질 보정.' }
+      { id: 'k1', name: '무쇠 솥 & 화덕 보강', cost: 22, unlockTags: ['온기', '포만'], desc: '트레이 4→5칸 · [온기/포만] 태그 해금.' },
+      { id: 'k2', name: '벽돌 오븐 & 훈연기', cost: 36, req: 'k1', unlockTags: ['발효', '매운맛'], desc: '구이 단가↑ · [발효/매운맛] 태그 해금.' },
+      { id: 'k3', name: '에테르 냉장고 & 증류기', cost: 52, req: 'k2', unlockTags: ['마력', '단맛'], desc: '부패 방지 · [마력/단맛] 태그 해금.' }
     ],
     inn: [
       { id: 'i1', name: '두꺼운 문빗장 & 무기 거치대', cost: 20, desc: '퇴거·대치 +12%, 강도 방어.' },
@@ -2162,30 +2174,48 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
       { id: 'i3', name: '마구간 & 전용 경비 초소', cost: 56, req: 'i2', desc: '퇴거·대치 +15%, 치안 위험 억제.' }
     ],
     underworld: [
-      { id: 'u1',  name: '암막 커튼 & 심야 뒷문', cost: 20, desc: '음지 영업·암시장 개방.' },
+      { id: 'u1',  name: '암막 커튼 & 심야 뒷문', cost: 20, unlockTags: ['음지'], desc: '음지 영업·암시장 · [음지] 태그 해금.' },
       { id: 'u2a', name: '지하 도박·내기장', cost: 32, req: 'u1', desc: '카운터 도박/내기 해금.' },
       { id: 'u2b', name: '붉은 등불 & 룸 칸막이', cost: 34, req: 'u1', desc: '유흥·접객원 모집 공고 해금.' },
-      { id: 'u3a', name: '뒷골목 해결사 연결', cost: 48, req: 'u2a', desc: '퇴거·대치 +14%, 강도 추적.' },
+      { id: 'u3a', name: '뒷골목 해결사 연결', cost: 48, req: 'u2a', unlockTags: ['괴식'], desc: '퇴거 +14% · [괴식] 매니아 해금.' },
       { id: 'u3b', name: '2층 밀실 & 비밀 통로', cost: 54, req: 'u2b', desc: '고위 귀족 단골화, 급습 도주.' }
     ]
   };
 
   const SHOP_GENERAL = [
-    { id: 'ing_pack',     kind: 'ing_pack',   name: '기본 식재료 꾸러미', cost: 14, desc: '보리·고기·채소·허브·호밀·소금·마늘 각 +2' },
-    { id: 'drink_pack',   kind: 'drink_pack', name: '주류·음료 통 보급',  cost: 15, desc: '흑맥주 ×3 · 벌꿀술 ×2 · 우물물 ×5' },
-    { id: 'dungeon_pack', kind: 'dungeon_pack', name: '길드 던전 식재료 묶음', cost: 22, desc: '마력초·슬라임젤리·오크육·발광버섯 각 +2' },
-    { id: 'poker',        kind: 'weapon',     name: '무쇠 부지깽이',      cost: 20, desc: '위협 +16 / 제압 +18' },
-    { id: 'cleaver',      kind: 'weapon',     name: '도축용 식칼',        cost: 30, desc: '위협 +22 / 제압 +22' },
-    { id: 'pepper',       kind: 'consumable', name: '후춧가루 보충 (+2)', cost: 10, desc: '기습 제압용 소모품 +2' },
-    { id: 'bandage',      kind: 'consumable', name: '압박 붕대 (+1)',     cost: 12, desc: '소지품에 추가 (서랍에서 부상 치료)' },
-    { id: 'lock',         kind: 'gear',       name: '튼튼한 자물쇠',      cost: 26, desc: '도난 방지 · 퇴거 +6%' }
+    { id: 'ing_barley',    kind: 'ing',        ingId: 'barley',    name: '거친 보리 (단품)',     cost: 2,  desc: '포만·온기 기본 곡물' },
+    { id: 'ing_pork',      kind: 'ing',        ingId: 'pork',      name: '염장 돼지고기 (단품)', cost: 4,  desc: '기름짐·온기 고기' },
+    { id: 'ing_root',      kind: 'ing',        ingId: 'root',      name: '뿌리채소 (단품)',      cost: 2,  desc: '스튜용 뿌리채소' },
+    { id: 'ing_herb',      kind: 'ing',        ingId: 'herb',      name: '야생 허브 (단품)',     cost: 2,  desc: '향긋·자극 허브' },
+    { id: 'ing_rye',       kind: 'ing',        ingId: 'rye',       name: '호밀 반죽 (단품)',     cost: 2,  desc: '화덕 빵 반죽' },
+    { id: 'ing_garlic',    kind: 'ing',        ingId: 'garlic',    name: '마늘·양파 (단품)',     cost: 2,  desc: '향신·온기 채소' },
+    { id: 'ing_salt',      kind: 'ing',        ingId: 'salt',      name: '거친 소금 (단품)',     cost: 1,  desc: '간 맞추기용 소금' },
+    { id: 'ing_ale',       kind: 'ing',        ingId: 'ale',       name: '드워프 흑맥주 (단품)', cost: 3,  desc: '그란델 스타일 흑맥주' },
+    { id: 'ing_mead',      kind: 'ing',        ingId: 'mead',      name: '벌꿀술 미드 (단품)',   cost: 4,  desc: '달콤한 발효주' },
+    { id: 'ing_mana_herb', kind: 'ing',        ingId: 'mana_herb', name: '마력초 (단품)',        cost: 5,  desc: '에테르 마력 허브' },
+    { id: 'ing_slime_gel', kind: 'ing',        ingId: 'slime_gel', name: '슬라임 젤리 (단품)',   cost: 3,  desc: '오염지대 젤리' },
+    { id: 'ing_orc_meat',  kind: 'ing',        ingId: 'orc_meat',  name: '오크 훈제육 (단품)',   cost: 6,  desc: '묵직한 훈제 고기' },
+    { id: 'ing_cave_mush', kind: 'ing',        ingId: 'cave_mush', name: '동굴 발광버섯 (단품)', cost: 4,  desc: '던전 발광 식재료' },
+    { id: 'pepper',        kind: 'consumable', name: '후춧가루 (단품)',      cost: 5,  desc: '기습 제압 소모품' },
+    { id: 'bandage',       kind: 'consumable', name: '압박 붕대 (단품)',     cost: 10, desc: '서랍에서 부상 치료' },
+    { id: 'poker',         kind: 'weapon',     name: '무쇠 부지깽이',        cost: 20, desc: '위협 +16 / 제압 +18' },
+    { id: 'cleaver',       kind: 'weapon',     name: '도축용 식칼',          cost: 30, desc: '위협 +22 / 제압 +22' },
+    { id: 'lock',          kind: 'gear',       name: '튼튼한 자물쇠',        cost: 26, desc: '도난 방지 · 퇴거 +6%' }
   ];
 
   const SHOP_BLACK = [
-    { id: 'dagger',    kind: 'weapon',     name: '날 선 단검',     cost: 38, desc: '위협 +26 / 제압 +28' },
-    { id: 'crossbow',  kind: 'weapon',     name: '단발 소형 쇠뇌', cost: 58, desc: '위협 +38 / 제압 +34' },
-    { id: 'sleep_pwd', kind: 'consumable', name: '수면 가루 (+1)', cost: 18, desc: '서빙 시 술/음식에 타서 재우는 음지 소모품' },
-    { id: 'spice_bm',  kind: 'dyn_ing',    name: '장물 향신료 ×3', cost: 18, desc: '주방 특수 식재료 즉시 추가' }
+    { id: 'sleep_pwd', kind: 'consumable', name: '수면 가루 (단품)', cost: 16, desc: '서빙 시 술/음식에 타는 소모품' },
+    { id: 'spice_bm',  kind: 'dyn_ing',    name: '장물 향신료 (단품)', cost: 6, desc: '음지·괴식 연구용 특수 향신료' },
+    { id: 'dagger',    kind: 'weapon',     name: '날 선 단검',       cost: 38, desc: '위협 +26 / 제압 +28' },
+    { id: 'crossbow',  kind: 'weapon',     name: '단발 소형 쇠뇌',    cost: 58, desc: '위협 +38 / 제압 +34' }
+  ];
+
+  const ROTATION_POOL = [
+    { id: 'rot_rune_salt',   name: '루네빛 결정염',     cost: 7,  tag: '마력', desc: '붉은 달이 비친 염전에서 채취한 단품 소금.' },
+    { id: 'rot_ether_moss',  name: '에테르 이끼',       cost: 8,  tag: '마력', desc: '샘가에서 자라는 푸른 이끼 단품.' },
+    { id: 'rot_grandel_oil', name: '그란델 화약기름',   cost: 9,  tag: '매운맛', desc: '매캐하게 톡 쏘는 드워프 조리유 단품.' },
+    { id: 'rot_abyss_tripe', name: '심연 내장 편육',    cost: 6,  tag: '괴식', desc: '극단적인 괴식 취향만 반기는 단품.' },
+    { id: 'rot_sil_honey',   name: '실피리안 백합꿀',   cost: 8,  tag: '단맛', desc: '동부 숲에서 흘러온 단품 꿀.' }
   ];
 
   const OR_MODELS = [
@@ -3050,8 +3080,9 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
           quote: '진상 손님 목덜미 잡아서 밖에 던지는 건 자신 있소.'
         }
       ],
+      shopRotation: ['rot_rune_salt', 'rot_ether_moss'],
       events: [
-        { id: 'ev_1', category: 'rumor', title: '북쪽 고개 산사태 & 강도패', detail: '향신료 수레가 끊기고 북쪽 길목에 무장 강도들이 출몰한다는 소문.', day: 1, status: '진행 중' }
+        { id: 'ev_1', category: 'rumor', title: '아르케일리아 북쪽 고개 산사태', detail: '그라나도 외곽 비탈이 무너지며 마도 물자와 변이 재료 값이 출렁인다.', day: 1, status: '진행 중' }
       ]
     };
   }
@@ -3973,9 +4004,15 @@ JSON만 반환: {"entranceNarration":"짧은 감각적 입장 지문 1문장","o
         const d = clamp(Number(op.delta) || 0, -30, 30);
         if (d !== 0) { state.silver = Math.max(0, state.silver + d); Sound.play('coin'); scatterCoins(1.2); notices.push(`🪙 은화 ${d > 0 ? '+' + d : d}닢`); }
       } else if (t === 'ORDER' && seat) {
-        seat.orderText = String(op.dish || '따뜻한 요리').slice(0, 20); seat.mealState = 'waiting';
+        if (!Array.isArray(seat.orders)) seat.orders = [];
+        const rawDish = String(op.dish || '보리 스튜');
+        const parts = rawDish.split(/,|·|및|하고|랑|\+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
+        parts.forEach(nm => seat.orders.push({ id: uid(), name: nm.slice(0, 18), served: false, tab: false }));
+        seat.orderText = seat.orders.filter(o => !o.served).map(o => o.name).join(', ');
+        seat.mealState = 'waiting';
         notices.push(`📝 주문 접수: ${seat.orderText}`);
       } else if (t === 'SERVE' && seat) {
+        if (Array.isArray(seat.orders)) seat.orders.forEach(o => o.served = true);
         seat.mealState = 'eating'; seat.orderText = ''; notices.push(`🍲 서빙 완료`);
       } else if (t === 'ROOM' && seat && guest && op.agreed) {
         guest.roomAgreed = true;
@@ -4210,11 +4247,27 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
   /* =========================================================
      9. ACTIONS (SERVE, ROOM, EVICT, WEAPONS, EVENTS, DAY)
   ========================================================= */
+  function syncSeatOrders(seat) {
+    if (!seat) return;
+    if (!Array.isArray(seat.orders)) {
+      seat.orders = seat.orderText
+        ? seat.orderText.split(',').map(s => s.trim()).filter(Boolean).map(name => ({ id: uid(), name, served: false, tab: false }))
+        : [];
+    }
+    seat.orderText = seat.orders.filter(o => !o.served).map(o => o.name).join(', ');
+  }
+
+  function isGrotesqueLover(guest) {
+    const tr = guest?.traits || [];
+    return tr.some(t => ['괴식', '음지', '광신', '연금술', '마물정보'].some(k => t.includes(k)));
+  }
+
   function openServeModal() {
     closeDrawer();
     const seat = getSeat(), guest = getGuest();
     const body = document.getElementById('serveModalBody');
     if (!guest || !seat) { toast('서빙할 손님이 없습니다.'); return; }
+    syncSeatOrders(seat);
     if (!state.tray.length) {
       body.innerHTML = `<div class="muted" style="text-align:center;padding:16px;">트레이가 비어 있습니다.</div>
         <button class="btn primary" id="goKitchenFromServe">🔥 주방으로 가기</button>`;
@@ -4225,20 +4278,25 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       return;
     }
     const hasSleep = (state.consumables.sleep_pwd || 0) > 0;
-    const orderHint = seat.orderText ? `<div class="card" style="border-color:var(--border-soft);padding:7px 10px;"><span class="muted">손님 주문:</span> <strong style="color:var(--accent);">${escapeHtml(seat.orderText)}</strong> · <span class="muted">지갑 ${guest.wallet}닢</span></div>` : '';
+    const pendingList = seat.orders.filter(o => !o.served);
+    const orderHint = pendingList.length
+      ? `<div class="card" style="border-color:var(--border-soft);padding:7px 10px;"><span class="muted">남은 주문 (${pendingList.length}건):</span> <strong style="color:var(--accent);">${escapeHtml(pendingList.map(o => o.name).join(', '))}</strong> · <span class="muted">지갑 ${guest.wallet}닢</span></div>`
+      : `<div class="card" style="padding:7px 10px;"><span class="muted">지정 주문 없음 · 지갑 ${guest.wallet}닢</span></div>`;
     body.innerHTML = orderHint + state.tray.map((item, idx) => {
-      const qBadge = item.quality && item.quality !== '평범' ? `<span class="pill accent">${escapeHtml(item.quality)}</span>` : '';
-      const isMatch = seat.orderText && item.name.includes(seat.orderText.split(' ')[0]);
+      const tags = Array.isArray(item.tags) && item.tags.length ? item.tags.map(tg => `<span class="pill">#${escapeHtml(tg)}</span>`).join('') : '';
+      const qBadge = item.quality && item.quality !== '평범' ? `<span class="pill ${item.grotesque ? 'danger' : 'accent'}">${escapeHtml(item.quality)}</span>` : '';
+      const isMatch = pendingList.some(o => item.name.includes(o.name.split(' ')[0]) || o.name.includes(item.name.split(' ')[0]));
       return `
       <div class="card">
         <div class="between">
-          <strong>${escapeHtml(item.name)} ${qBadge} ${isMatch ? '<span class="pill ok">주문 일치</span>' : ''} ${item.grotesque ? '<span class="pill danger">괴식</span>' : ''}</strong>
+          <strong>${escapeHtml(item.name)} ${qBadge} ${isMatch ? '<span class="pill ok">주문 일치</span>' : ''}</strong>
           <div class="row">
             <span style="color:var(--accent);font-weight:700;">${item.price}닢</span>
             <button class="btn sm danger" data-ttrash="${idx}" title="폐기">🗑</button>
           </div>
         </div>
-        <div class="muted" style="margin:4px 0 8px;">${escapeHtml(item.desc)}${item.buff ? ` · ✨${escapeHtml(item.buff)}` : ''}</div>
+        <div class="pill-row" style="margin:4px 0;">${tags}</div>
+        <div class="muted" style="margin:2px 0 8px;">${escapeHtml(item.desc)}${item.buff ? ` · ✨${escapeHtml(item.buff)}` : ''}</div>
         <div class="row" style="flex-wrap:wrap;">
           <button class="btn primary sm" data-sidx="${idx}" data-smode="pay" style="flex:1;">정가 (${item.price}닢)</button>
           <button class="btn sm" data-sidx="${idx}" data-smode="tab" style="flex:1;">📒 외상 (+${item.price}닢)</button>
@@ -4266,6 +4324,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
   function serveDish(trayIdx, mode = 'pay') {
     const seat = getSeat(), guest = getGuest(), dish = state.tray[trayIdx];
     if (!seat || !guest || !dish) return;
+    syncSeatOrders(seat);
     const dName = getDisplayName(guest);
     if (seat.mealState === 'eating' || seat.mealState === 'lingering') {
       toast('이미 식사를 마쳤거나 식사 중인 손님입니다.'); return;
@@ -4274,17 +4333,16 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     const isTab = mode === 'tab';
     const isSleep = mode === 'sleep';
 
-    // 바가지 판정: 원가 기반 적정가 대비 과도한 가격 저항
+    // 바가지 판정 (괴식 매니아는 괴식/음지 태그에 관대)
     const baseCost = Math.max(1, Number(dish.cost) || 3);
     const qualityMult = dish.quality === '명물' ? 3.8 : (dish.quality === '일품' ? 3.1 : 2.5);
     const fairMax = Math.max(8, Math.round(baseCost * qualityMult) + (state.techs.k2 ? 4 : 0));
     if (!isFree && !isSleep && dish.price > fairMax) {
       guest.affinity = clamp(guest.affinity - 6, 0, 100);
-      seat.logs.push({ type: 'sys', text: `⚠ 바가지 거절! ${dName}이(가) ${dish.name}(${dish.price}닢) 가격이 지나치게 비싸다며 거부함 (적정 상한 ~${fairMax}닢)` });
+      seat.logs.push({ type: 'sys', text: `⚠ 바가지 거절! ${dName}이(가) ${dish.name}(${dish.price}닢) 가격을 거부함 (적정 상한 ~${fairMax}닢)` });
       toast(`⚠ 바가지 가격(${dish.price}닢 > 적정 ${fairMax}닢)으로 거절당했습니다!`);
       renderCounter(); return;
     }
-
     if (mode === 'pay' && guest.wallet < dish.price) {
       seat.logs.push({ type: 'sys', text: `${dName} 소지금 부족 (보유 ${guest.wallet}닢 / 정가 ${dish.price}닢) — [외상] 서빙을 이용하세요.` });
       renderCounter(); return;
@@ -4293,52 +4351,55 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       seat.logs.push({ type: 'sys', text: `경계심이 높아 무료 서비스를 거절함 (의심 ${guest.suspicion}%)` });
       renderCounter(); return;
     }
-    if (dish.grotesque) {
-      state.tray.splice(trayIdx, 1); guest.affinity = clamp(guest.affinity - 15, 0, 100);
-      seat.logs.push({ type: 'trigger', text: `괴식 서빙 여파 · ${dName} 호감 -15 · 결제 거부` });
-      renderAll(); return;
-    }
 
-    // 주문 일치 & 품질 판정
-    const hadOrder = !!seat.orderText;
-    const orderMatch = !hadOrder || dish.name.includes(seat.orderText.split(' ')[0]) || seat.orderText.includes(dish.name.split(' ')[0]);
+    const pending = seat.orders.filter(o => !o.served);
+    const matchedOrder = pending.find(o => dish.name.includes(o.name.split(' ')[0]) || o.name.includes(dish.name.split(' ')[0])) || pending[0] || null;
+    const hadOrder = pending.length > 0;
     state.tray.splice(trayIdx, 1);
 
     if (isSleep) {
       if ((state.consumables.sleep_pwd || 0) <= 0) { toast('수면 가루가 없습니다.'); return; }
       state.consumables.sleep_pwd--;
-      seat.mealState = 'passed_out'; seat.orderText = '';
+      seat.mealState = 'passed_out'; seat.orders = []; seat.orderText = '';
       state.axes.underworld = clamp(state.axes.underworld + 8, 0, 100);
       state.axes.watch = clamp(state.axes.watch + 6, 0, 100);
       checkUnderworldUnlock();
-      seat.logs.push({ type: 'trigger', text: `💤 ${dish.name}에 수면 가루를 타서 내어줌 · ${dName}이(가) 테이블에 엎드려 잠듦 (음지+8, 감시+6)` });
+      seat.logs.push({ type: 'trigger', text: `💤 ${dish.name}에 수면 가루를 타서 내어줌 · ${dName}이(가) 엎드려 잠듦` });
       advanceTurnClock(5); autoSaveSlot0(); renderAll(); return;
     }
 
-    seat.mealState = 'eating'; seat.orderText = '';
-    let affDelta = orderMatch ? 5 : -4;
-    if (dish.quality === '명물') affDelta += 8;
-    else if (dish.quality === '일품') affDelta += 4;
-    if (state.techs.k1 && dish.method === 'boil') affDelta += 2;
-    if (dish.buff) {
-      guest.memories.unshift(`${dish.name}(${dish.buff})을(를) 먹고 기운을 차림.`);
+    const lover = isGrotesqueLover(guest);
+    if (dish.grotesque && !lover) {
+      guest.affinity = clamp(guest.affinity - 15, 0, 100);
+      seat.logs.push({ type: 'trigger', text: `괴식 항의! ${dName}이(가) ${dish.name}을(를) 밀어냄 · 호감 -15 · 결제 거부` });
+      if (matchedOrder) matchedOrder.served = true;
+      syncSeatOrders(seat);
+      if (seat.orders.every(o => o.served)) seat.mealState = 'lingering';
+      advanceTurnClock(5); autoSaveSlot0(); renderAll(); return;
     }
 
+    if (matchedOrder) matchedOrder.served = true;
+    syncSeatOrders(seat);
+    const remaining = seat.orders.filter(o => !o.served).length;
+    seat.mealState = remaining > 0 ? 'waiting' : 'eating';
+
+    let affDelta = matchedOrder ? 5 : (hadOrder ? -3 : 1);
+    if (dish.grotesque && lover) { affDelta += 14; guest.memories.unshift(`괴식 ${dish.name}을(를) 먹고 진심으로 감탄함.`); }
+    else if (dish.quality === '명물') affDelta += 8;
+    else if (dish.quality === '일품') affDelta += 4;
+    if (dish.buff) guest.memories.unshift(`${dish.name}(${dish.buff})을(를) 맛봄.`);
+
     if (isFree) {
-      affDelta += 10;
-      guest.favor = (guest.favor || 0) + 1;
-      guest.memories.unshift(`공짜로 ${dish.name}을(를) 대접받음.`);
-      seat.logs.push({ type: 'trigger', text: `${dish.name} 무료 서빙 · 호감 ${affDelta >= 0 ? '+' : ''}${affDelta}` });
+      affDelta += 10; guest.favor = (guest.favor || 0) + 1;
+      seat.logs.push({ type: 'trigger', text: `${dish.name} 무료 서빙 · 호감 ${affDelta >= 0 ? '+' : ''}${affDelta}${remaining ? ` (남은 주문 ${remaining}건)` : ''}` });
     } else if (isTab) {
-      guest.debt = (guest.debt || 0) + dish.price;
-      affDelta += 4;
-      guest.memories.unshift(`${dish.name}(${dish.price}닢)을(를) 외상으로 먹음.`);
-      seat.logs.push({ type: 'trigger', text: `📒 ${dish.name} 외상 서빙 · 외상 +${dish.price}닢 (누적 ${guest.debt}닢)` });
+      guest.debt = (guest.debt || 0) + dish.price; affDelta += 4;
+      seat.logs.push({ type: 'trigger', text: `📒 ${dish.name} 외상 +${dish.price}닢 (누적 ${guest.debt}닢)${remaining ? ` · 남은 주문 ${remaining}건` : ''}` });
     } else {
-      const tip = (orderMatch && (dish.quality === '명물' || dish.quality === '일품')) ? 2 : 0;
+      const tip = ((dish.grotesque && lover) || dish.quality === '명물' || dish.quality === '일품') ? 2 : 0;
       const totalPay = Math.min(guest.wallet, dish.price + tip);
       guest.wallet -= totalPay; state.silver += totalPay; Sound.play('coin'); scatterCoins(1.3);
-      seat.logs.push({ type: 'trigger', text: `${dish.name} 결제 +${totalPay}닢${tip ? ' (일품 팁 포함)' : ''}${!orderMatch && hadOrder ? ' · 주문 불일치(호감↓)' : ''}` });
+      seat.logs.push({ type: 'trigger', text: `${dish.name} 결제 +${totalPay}닢${tip ? ' (취향 팁)' : ''}${remaining ? ` · 남은 주문 ${remaining}건` : ''}` });
     }
     guest.affinity = clamp((guest.affinity || 45) + affDelta, 0, 100);
     if (guest.affinity >= 70 && guest.relation === '낯섦') guest.relation = '단골';
@@ -4715,6 +4776,8 @@ JSON 형식:
       '관아에서 외곽 주막들의 야간 영업을 주시하고 있다는 소식.'
     ];
     state.morningNews = newsPool[Math.floor(Math.random() * newsPool.length)];
+    const shuffledRot = [...ROTATION_POOL].sort(() => Math.random() - 0.5).slice(0, 2);
+    state.shopRotation = shuffledRot.map(x => x.id);
 
     // 3. 2층 투숙객만 아침 식사하러 1층 카운터로 내려옴
     const morningMenu = state.menu[0]?.name || '보리 스튜';
@@ -5170,57 +5233,87 @@ JSON 형식:
     });
     body.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { ui.cookMethod = b.dataset.cm; renderKitchen(); });
 
-    function buildDish() {
+    async function buildDishAI() {
       if (ui.selectedIngs.length < 1) { toast('재료를 1개 이상 선택하세요.'); return null; }
       const all = getAllIngredients();
       const picked = ui.selectedIngs.map(id => all.find(x => x.id === id)).filter(Boolean);
       const ingIds = picked.map(p => p.id);
       const hr = HIDDEN_RECIPES.find(r => r.method === ui.cookMethod && r.req.every(rid => ingIds.includes(rid)));
-      let name = document.getElementById('dishNameIn').value.trim();
-      if (!name) name = hr ? hr.name : `${picked[0].name} ${COOK_METHODS.find(m => m.id === ui.cookMethod)?.name}`;
+      const customName = document.getElementById('dishNameIn').value.trim();
       const price = clamp(Number(document.getElementById('dishPriceIn').value) || 8, 1, 80);
       const memo = document.getElementById('dishMemoIn').value.trim();
       const tastes = [...new Set(picked.flatMap(p => p.taste || []))];
-      const grotesque = ui.cookMethod === 'mix' && tastes.includes('알코올') && picked.some(p => p.id === 'barley' || p.id === 'salt');
       const cost = picked.reduce((a, b) => a + (b.cost || 0), 0);
-      let quality = '평범';
-      if (grotesque) quality = '실패작';
-      else if (hr) quality = '명물';
-      else if (picked.length >= 3 || state.techs.k3) quality = '일품';
+      const methodLabel = COOK_METHODS.find(m => m.id === ui.cookMethod)?.name || '조리';
+
+      let grotesque = ui.cookMethod === 'mix' && tastes.includes('알코올') && picked.some(p => p.id === 'barley' || p.id === 'salt');
+      let quality = grotesque ? '괴식' : (hr ? '명물' : (picked.length >= 3 || state.techs.k3 ? '일품' : '평범'));
+      let tags = [...new Set([...(hr ? [hr.buff, '명물'] : []), ...tastes.slice(0, 2), ...(grotesque ? ['괴식'] : [])])];
+      let name = customName || (hr ? hr.name : `${picked[0].name} ${methodLabel}`);
+      let desc = memo || (hr ? hr.desc : `${picked.map(p => p.name).join('+')} ${methodLabel} 요리.`);
+
+      const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
+      if (hasAI) {
+        try {
+          const dirSys = `너는 아르케일리아 주막 연구 감독이다. 선택된 재료와 조리법으로 음식 등급·괴식 여부·태그를 판정해 JSON만 반환하라.
+형식: {"quality":"평범|일품|명물|괴식","grotesque":false,"tags":["태그1","태그2"],"buff":"효과 또는 빈문자열"}`;
+          const dirRes = await callAI(dirSys, `재료:${picked.map(p => p.name).join(', ')}, 조리법:${methodLabel}, 메모:${memo || '없음'}`, 'director');
+          if (dirRes) {
+            grotesque = !!dirRes.grotesque || dirRes.quality === '괴식';
+            quality = grotesque ? '괴식' : (['평범', '일품', '명물'].includes(dirRes.quality) ? dirRes.quality : quality);
+            if (Array.isArray(dirRes.tags) && dirRes.tags.length) tags = dirRes.tags.slice(0, 3).map(x => String(x).slice(0, 10));
+          }
+          if (!customName) {
+            const actSys = `너는 이세계 주막 메뉴 작명가다. 간결하고 그럴듯한 한국어 요리 이름과 한 줄 설명만 JSON으로 반환하라.
+형식: {"name":"요리 이름","desc":"한 줄 설명"}`;
+            const actRes = await callAI(actSys, `재료:${picked.map(p => p.name).join(', ')}, 조리법:${methodLabel}, 등급:${quality}, 태그:${tags.join(',')}`, 'actor');
+            if (actRes?.name) name = String(actRes.name).slice(0, 22);
+            if (actRes?.desc) desc = String(actRes.desc).slice(0, 90);
+          }
+        } catch (e) {
+          console.warn('[GBT Research AI fallback]', e);
+        }
+      }
+
       return {
         id: uid(), name, price, cost, method: ui.cookMethod, ingIds,
-        memo, taste: tastes, fill: picked.reduce((a, b) => a + (b.fill || 0), 0),
-        quality, buff: hr ? hr.buff : '', grotesque,
-        desc: memo || (hr ? hr.desc : `${picked.map(p => p.name).join('+')} 요리.`),
+        memo, taste: tastes, tags, fill: picked.reduce((a, b) => a + (b.fill || 0), 0),
+        quality, buff: hr ? hr.buff : '', grotesque, desc,
         picked, hiddenRecipeId: hr ? hr.id : null
       };
     }
 
-    document.getElementById('btnCookTray').onclick = () => {
+    document.getElementById('btnCookTray').onclick = async () => {
       if (state.tray.length >= getTrayLimit()) { toast('트레이가 가득 찼습니다.'); return; }
-      const d = buildDish(); if (!d) return;
-      const saveIng = hasKitchenHelper() && Math.random() < 0.25;
-      d.picked.forEach((p, idx) => {
-        if (saveIng && idx === 0) return;
-        if (p.dynamic) state.dynamicIngredients[p.id].qty = Math.max(0, state.dynamicIngredients[p.id].qty - 1);
-        else state.ingredients[p.id] = Math.max(0, (state.ingredients[p.id] || 0) - 1);
-      });
-      if (d.hiddenRecipeId && !(state.recipesDiscovered || []).includes(d.hiddenRecipeId)) {
-        state.recipesDiscovered = [...(state.recipesDiscovered || []), d.hiddenRecipeId];
-        toast(`✨ 숨겨진 명물 레시피 [${d.name}] 발견!`);
+      const btn = document.getElementById('btnCookTray');
+      btn.disabled = true; btn.textContent = '🔬 연구 중...';
+      try {
+        const d = await buildDishAI(); if (!d) return;
+        const saveIng = hasKitchenHelper() && Math.random() < 0.25;
+        d.picked.forEach((p, idx) => {
+          if (saveIng && idx === 0) return;
+          if (p.dynamic) state.dynamicIngredients[p.id].qty = Math.max(0, state.dynamicIngredients[p.id].qty - 1);
+          else state.ingredients[p.id] = Math.max(0, (state.ingredients[p.id] || 0) - 1);
+        });
+        if (d.hiddenRecipeId && !(state.recipesDiscovered || []).includes(d.hiddenRecipeId)) {
+          state.recipesDiscovered = [...(state.recipesDiscovered || []), d.hiddenRecipeId];
+          toast(`✨ 숨겨진 명물 레시피 [${d.name}] 발견!`);
+        }
+        ui.selectedIngs = [];
+        const cookMins = hasKitchenHelper() ? 6 : 10;
+        playCookCutscene(d, () => {
+          state.tray.push(d);
+          advanceTurnClock(cookMins);
+          autoSaveSlot0();
+          toast(`🍲 ${d.name} (${d.quality}) 완성!${saveIng ? ' · 👩‍🍳재료 절약' : ''}`);
+          renderAll();
+        });
+      } finally {
+        btn.disabled = false; btn.textContent = '🍲 트레이에 올리기';
       }
-      ui.selectedIngs = [];
-      const cookMins = hasKitchenHelper() ? 6 : 10;
-      playCookCutscene(d, () => {
-        state.tray.push(d);
-        advanceTurnClock(cookMins);
-        autoSaveSlot0();
-        toast(`🍲 ${d.name} (${d.quality}) 완성!${saveIng ? ' · 👩‍🍳재료 절약' : ''}`);
-        renderAll();
-      });
     };
-    document.getElementById('btnSaveMenu').onclick = () => {
-      const d = buildDish(); if (!d) return;
+    document.getElementById('btnSaveMenu').onclick = async () => {
+      const d = await buildDishAI(); if (!d) return;
       state.menu.unshift(d); toast(`📌 '${d.name}' 메뉴판 등록 완료!`); renderKitchen();
     };
     body.querySelectorAll('[data-delmenu]').forEach(b => b.onclick = () => {
@@ -5451,23 +5544,33 @@ JSON 형식:
           </div>`;
         }).join('')}
       </div>`;
-      body.innerHTML = renderShopList('🏪 일반 장터 · 대장간', SHOP_GENERAL) + renderShopList('🌒 뒷골목 암시장', SHOP_BLACK, !state.underworldUnlocked && !state.techs.u1);
+      const rotIds = Array.isArray(state.shopRotation) ? state.shopRotation : [];
+      const rotItems = ROTATION_POOL.filter(r => rotIds.includes(r.id));
+      const rotHtml = rotItems.length ? `<div class="card" style="border-color:var(--border-soft);">
+        <div class="card-title"><span>✨ 오늘의 변방 특산 단품 (로테이션)</span><span class="muted">마감 시 교체</span></div>
+        ${rotItems.map(it => `<div class="between" style="padding:7px 0;border-bottom:1px solid var(--border);">
+          <div style="min-width:0;"><div style="font-size:12px;font-weight:700;">${escapeHtml(it.name)} <span class="pill accent">#${escapeHtml(it.tag)}</span></div><div class="muted">${escapeHtml(it.desc)}</div></div>
+          <button class="btn sm primary" data-buyrot="${it.id}" data-cost="${it.cost}" ${state.silver < it.cost ? 'disabled' : ''}>${it.cost}닢</button>
+        </div>`).join('')}
+      </div>` : '';
+      body.innerHTML = rotHtml + renderShopList('🏪 일반 장터 · 대장간 (단품)', SHOP_GENERAL) + renderShopList('🌒 뒷골목 암시장 (단품)', SHOP_BLACK, !state.underworldUnlocked && !state.techs.u1);
+      body.querySelectorAll('[data-buyrot]').forEach(b => b.onclick = () => {
+        const it = ROTATION_POOL.find(x => x.id === b.dataset.buyrot);
+        if (!it || state.silver < it.cost) return;
+        state.silver -= it.cost; Sound.play('coin');
+        applyOps([{ op: 'ADD_ITEM', kind: 'ingredient', name: it.name, qty: 1, taste: [it.tag] }]);
+        toast(`✨ ${it.name} 단품 구매 완료!`); renderAll();
+      });
       body.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
         const id = b.dataset.buy, kind = b.dataset.kind, cost = Number(b.dataset.cost);
         if (state.silver < cost) return;
         state.silver -= cost; Sound.play('coin');
         if (kind === 'weapon') state.weaponsOwned.push(id);
         else if (kind === 'gear') state.gear[id] = true;
-        else if (kind === 'ing_pack') {
-          ['barley', 'pork', 'root', 'herb', 'rye', 'salt', 'garlic'].forEach(k => state.ingredients[k] = (state.ingredients[k] || 0) + 2);
-        } else if (kind === 'drink_pack') {
-          state.ingredients.ale = (state.ingredients.ale || 0) + 3;
-          state.ingredients.mead = (state.ingredients.mead || 0) + 2;
-          state.ingredients.water = (state.ingredients.water || 0) + 5;
-        } else if (kind === 'dungeon_pack') {
-          ['mana_herb', 'slime_gel', 'orc_meat', 'cave_mush'].forEach(k => state.ingredients[k] = (state.ingredients[k] || 0) + 2);
-        }
-        else if (kind === 'dyn_ing') applyOps([{ op: 'ADD_ITEM', kind: 'ingredient', name: '장물 향신료', qty: 3, taste: ['자극'] }]);
+        else if (kind === 'ing') {
+          const ingId = SHOP_GENERAL.find(x => x.id === id)?.ingId;
+          if (ingId) state.ingredients[ingId] = (state.ingredients[ingId] || 0) + 1;
+        } else if (kind === 'dyn_ing') applyOps([{ op: 'ADD_ITEM', kind: 'ingredient', name: '장물 향신료', qty: 1, taste: ['자극'] }]);
         else if (id === 'pepper') state.consumables.pepper += 2;
         else if (id === 'bandage') { state.consumables.bandage = (state.consumables.bandage || 0) + 1; toast('🩹 압박 붕대를 소지품에 넣었습니다.'); }
         else if (id === 'sleep_pwd') state.consumables.sleep_pwd = (state.consumables.sleep_pwd || 0) + 1;
@@ -5864,6 +5967,73 @@ JSON 형식:
     if (btnOt) btnOt.onclick = grantOvertime;
     const btnEc = document.getElementById('btnEarlyClose');
     if (btnEc) btnEc.onclick = () => advanceDay();
+
+    let autoClockTimer = null;
+    let autoClockOn = false;
+    const btnAuto = document.getElementById('btnAutoTime');
+    const syncAutoBtn = () => {
+      if (!btnAuto) return;
+      btnAuto.textContent = autoClockOn ? '▶' : '⏸';
+      btnAuto.style.borderColor = autoClockOn ? 'var(--ok)' : '';
+    };
+    const stopAutoClock = () => {
+      autoClockOn = false;
+      if (autoClockTimer) { clearInterval(autoClockTimer); autoClockTimer = null; }
+      syncAutoBtn();
+    };
+    if (btnAuto) {
+      btnAuto.onclick = () => {
+        if (autoClockOn) { stopAutoClock(); toast('⏸ 자동 시간 흐름 일시정지'); return; }
+        autoClockOn = true; syncAutoBtn();
+        toast('▶ 자동 시간 흐름 ON (입력·모달·서랍 중엔 자동 정지)');
+        autoClockTimer = setInterval(async () => {
+          const modalOpen = document.querySelector('.modal-backdrop.open, .event-overlay.open, .title-menu-overlay.open');
+          if (ui.busy || ui.drawerOpen || modalOpen) return;
+          ensureTimeState();
+          if (state.clockMinutes >= state.overtimeLimit) { stopAutoClock(); return; }
+          advanceTurnClock(5);
+          advancePostMealLifecycle(-1);
+          if (Math.random() < 0.16) await maybeSpawnOrganicGuest(false);
+          else if (Math.random() < Number(cfg.randEventRate || 0) * 0.0025) await triggerRandomEvent(false);
+          renderAll();
+        }, 9000);
+      };
+    }
+
+    const btnSkip = document.getElementById('btnSkipToEvent');
+    if (btnSkip) {
+      btnSkip.onclick = async () => {
+        if (ui.busy) return;
+        stopAutoClock();
+        ensureTimeState();
+        if (state.clockMinutes >= state.overtimeLimit) { toast('마감 시각입니다. 🌙 마감으로 정산하세요.'); return; }
+        btnSkip.disabled = true;
+        try {
+          let steps = 0;
+          let reason = '시간이 흘렀다.';
+          while (steps < 18 && state.clockMinutes < state.overtimeLimit) {
+            steps++;
+            advanceTurnClock(10);
+            advancePostMealLifecycle(-1);
+            if (state.seats.some(s => !s) && Math.random() < 0.28) {
+              const spawned = await maybeSpawnOrganicGuest(false);
+              if (spawned) { reason = '새 손님이 문을 열고 들어왔다!'; break; }
+            }
+            if (Math.random() < Number(cfg.randEventRate || 0) * 0.012) {
+              reason = '돌발 사건이 발생했다!';
+              await triggerRandomEvent(false);
+              break;
+            }
+            if (state.clockMinutes >= state.overtimeLimit) { reason = '영업 마감 시각에 도달했다.'; break; }
+          }
+          await autoSaveSlot0();
+          renderAll();
+          toast(`⏭ ${reason}`);
+        } finally {
+          btnSkip.disabled = false;
+        }
+      };
+    }
 
     const btnPcRand = document.getElementById('btnPcRandomName');
     if (btnPcRand) btnPcRand.onclick = () => {
