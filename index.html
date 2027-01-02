@@ -3872,7 +3872,7 @@ JSON 형식:
     return notices;
   }
 
-  function getActiveModelId() { return (cfg.customModel && cfg.customModel.trim()) ? cfg.customModel.trim() : cfg.orModel; }
+    function getActiveModelId() { return (cfg.customModel && cfg.customModel.trim()) ? cfg.customModel.trim() : cfg.orModel; }
 
   function parseAIJsonSafe(raw) {
     const cleaned = String(raw || '{}').replace(/```json|```/gi, '').trim();
