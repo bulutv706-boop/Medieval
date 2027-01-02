@@ -1211,58 +1211,6 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
     .title-menu-btn.danger { background: rgba(158, 54, 66, 0.22); border-color: var(--danger); color: #ffd7d3; }
     .title-menu-btn:disabled { opacity: 0.38; cursor: not-allowed; }
     .title-menu-meta { font-size: 10px; font-weight: 500; opacity: 0.82; margin-top: 1px; }
-
-    /* CELLAR (지하실 3칸 보관·미니게임) */
-    #screen-cellar {
-      background: radial-gradient(circle at 50% 10%, #241819 0%, #0e0a0a 78%);
-    }
-    .cellar-head {
-      flex: 0 0 auto; padding: 10px 12px 8px;
-      border-bottom: 1px solid #4a2a2e; background: rgba(20, 13, 13, 0.96);
-    }
-    .cellar-slot-bar {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 5px; margin-top: 8px;
-    }
-    .cellar-tab {
-      padding: 6px 4px; border-radius: 7px; background: #1c1313;
-      border: 1px solid #4a2a2e; color: var(--text-sub);
-      font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .cellar-tab.active {
-      background: rgba(158, 54, 66, 0.28); border-color: #9e3642; color: #ffd7d3;
-    }
-    .cellar-card {
-      background: #171111; border: 1px solid #4a2a2e; border-radius: 10px; padding: 10px;
-    }
-    .cellar-track {
-      position: relative; height: 26px; border-radius: 8px; background: #0d0a0a;
-      border: 1px solid #4a2a2e; overflow: hidden; margin: 10px 0; cursor: pointer;
-    }
-    .cellar-zone {
-      position: absolute; top: 0; bottom: 0;
-      background: linear-gradient(180deg, rgba(123,163,104,.55), rgba(123,163,104,.22));
-      border-left: 1px solid #7ba368; border-right: 1px solid #7ba368;
-    }
-    .cellar-marker {
-      position: absolute; top: -3px; bottom: -3px; width: 3px; background: #ffd7d3;
-      box-shadow: 0 0 10px #ff8f85; transform: translateX(-1.5px);
-    }
-    .cellar-part-grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
-    }
-    .cellar-part-btn {
-      padding: 8px 6px; border-radius: 7px; background: #221717; border: 1px solid #593236;
-      color: #f3dfb8; font-size: 11.5px; font-weight: 700; cursor: pointer;
-    }
-    .cellar-part-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-    .cellar-log {
-      flex: 1 1 auto; min-height: 110px; max-height: 190px; overflow-y: auto;
-      padding: 8px 10px; border-radius: 8px; background: #100b0b;
-      border: 1px solid #3a2426; display: flex; flex-direction: column; gap: 7px;
-      font-size: 12.5px; line-height: 1.5;
-    }
   </style>
 </head>
 <body data-mode="normal">
@@ -1424,22 +1372,6 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
           </div>
         </div>
         <div class="scroll-body" id="mgmtBody"></div>
-      </section>
-
-      <!-- SCREEN 5: CELLAR (지하실 3칸 보관 · AI 대화 · 미니게임) -->
-      <section class="screen" id="screen-cellar">
-        <div class="cellar-head">
-          <div class="between">
-            <span style="font-family:var(--font-serif);font-size:15px;font-weight:700;color:#f3dfb8;">🔒 지하실 · 비밀 보관고</span>
-            <button class="btn sm" id="btnCloseCellar">카운터로 ✕</button>
-          </div>
-          <div class="cellar-slot-bar" id="cellarSlotBar"></div>
-        </div>
-        <div class="scroll-body" id="cellarBody"></div>
-        <div class="chat-dock" id="cellarChatDock">
-          <input type="text" id="cellarChatInput" placeholder="지하실 대상에게 대사나 *행동* 입력..." autocomplete="off" />
-          <button class="btn danger" id="btnCellarSend">전달</button>
-        </div>
       </section>
 
       <!-- UNDER-COUNTER WOODEN DRAWER -->
@@ -2246,8 +2178,7 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
       { id: 'u2a', name: '지하 도박·내기장', cost: 32, req: 'u1', desc: '카운터 도박/내기 해금.' },
       { id: 'u2b', name: '붉은 등불 & 룸 칸막이', cost: 34, req: 'u1', desc: '유흥·접객원 모집 공고 해금.' },
       { id: 'u3a', name: '뒷골목 해결사 연결', cost: 48, req: 'u2a', unlockTags: ['괴식'], desc: '퇴거 +14% · [괴식] 매니아 해금.' },
-      { id: 'u3b', name: '2층 밀실 & 비밀 통로', cost: 54, req: 'u2b', desc: '고위 귀족 단골화, 급습 도주.' },
-      { id: 'u_cellar', name: '지하실 비밀 보관고 개방', cost: 42, req: 'u1', desc: '최대 3명 보관 · AI 대화 · 특수 재료 수확(주방 인벤토리 연동).' }
+      { id: 'u3b', name: '2층 밀실 & 비밀 통로', cost: 54, req: 'u2b', desc: '고위 귀족 단골화, 급습 도주.' }
     ]
   };
 
@@ -3136,7 +3067,6 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
       ],
       people: {},
       seats: [null, null, null],
-      cellarSlots: [null, null, null],
       staff: [],
       applicants: [
         {
@@ -3159,7 +3089,7 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
 
   let state = createInitialState();
   let ui = {
-    screen: 'counter', selectedSeat: 0, selectedCellar: 0,
+    screen: 'counter', selectedSeat: 0,
     popoverOpen: false, weatherPopoverOpen: false, drawerOpen: false,
     ledgerTab: 'people', mgmtTab: 'ops',
     selectedIngs: [], cookMethod: 'boil',
@@ -4941,7 +4871,6 @@ JSON 형식:
     if (ui.screen === 'kitchen') renderKitchen();
     if (ui.screen === 'ledger') renderLedger();
     if (ui.screen === 'mgmt') renderMgmt();
-    if (ui.screen === 'cellar') renderCellar();
     if (ui.drawerOpen) renderDrawer();
   }
 
@@ -5112,7 +5041,6 @@ JSON 형식:
         <button class="drawer-btn" id="drObserve">👀 지켜보기 (+1시간)</button>
         <button class="drawer-btn" id="drOvertime">⏰ ${isOtActive ? `오버타임 (${formatClock(state.overtimeLimit)})` : '오버타임 (+2시간)'}</button>
         ${isOtActive ? `<button class="drawer-btn danger" id="drCancelOt">✖ 오버타임 취소</button>` : ''}
-        ${state.techs.u_cellar ? `<button class="drawer-btn danger" id="drOpenCellar">🔒 지하실 열기 (${(state.cellarSlots || []).filter(Boolean).length}/3)</button>` : ''}
         <button class="drawer-btn accent" id="drNextDay">🌙 마감 · 다음 날로</button>
       </div>`;
       document.getElementById('drObserve').onclick = async () => {
@@ -5126,8 +5054,6 @@ JSON 형식:
       document.getElementById('drOvertime').onclick = () => { closeDrawer(); grantOvertime(); };
       const cOt = document.getElementById('drCancelOt');
       if (cOt) cOt.onclick = () => { closeDrawer(); cancelOvertime(); };
-      const drC = document.getElementById('drOpenCellar');
-      if (drC) drC.onclick = () => { closeDrawer(); switchScreen('cellar'); };
       document.getElementById('drNextDay').onclick = () => { closeDrawer(); advanceDay(); };
       return;
     }
@@ -5145,8 +5071,6 @@ JSON 형식:
       ${guest.debt > 0 ? `<button class="drawer-btn accent" id="actCollectDebt">💰 외상 회수 (${guest.debt}닢)</button>` : ''}
       ${state.innkeeperInjured && (state.consumables.bandage || 0) > 0 ? `<button class="drawer-btn accent" id="actUseBandage">🩹 붕대 치료 (${state.consumables.bandage})</button>` : ''}
       <button class="drawer-btn danger" id="actClearLogs">🗑 대화 로그 비우기</button>
-      ${state.techs.u_cellar ? `<button class="drawer-btn danger" id="actOpenCellar">🔒 지하실 열기 (${(state.cellarSlots || []).filter(Boolean).length}/3)</button>` : ''}
-      ${state.techs.u_cellar && (state.cellarSlots || []).some(x => !x) ? `<button class="drawer-btn danger" id="actMoveToCellar">⬇ 지하실로 옮기기</button>` : ''}
       <button class="drawer-btn" id="actCloseDay">🌙 마감 · 다음 날</button>
     </div>` : `<div class="card" style="border-color:var(--danger);background:var(--danger-soft);">
       <strong style="color:#ffd1cc;">⚔ ${escapeHtml(getDisplayName(guest))}과(와) 대치 중!</strong>
@@ -5219,36 +5143,6 @@ JSON 형식:
       };
       const clBtn = document.getElementById('actClearLogs');
       if (clBtn) clBtn.onclick = () => { seat.logs = []; autoSaveSlot0(); closeDrawer(); renderCounter(); toast('대화 로그를 비웠습니다.'); };
-      const actOC = document.getElementById('actOpenCellar');
-      if (actOC) actOC.onclick = () => { closeDrawer(); switchScreen('cellar'); };
-      const actMC = document.getElementById('actMoveToCellar');
-      if (actMC) actMC.onclick = () => {
-        closeDrawer();
-        ensureCellarState();
-        const emptyC = state.cellarSlots.findIndex(x => !x);
-        if (emptyC < 0) { toast('지하실 보관함이 가득 찼습니다 (최대 3명).'); return; }
-        const dName = getDisplayName(guest);
-        state.cellarSlots[emptyC] = {
-          personId: guest.id,
-          name: dName,
-          tier: guest.tier,
-          gender: normGender(guest.gender, guest.silhouette),
-          traits: [...(guest.traits || [])],
-          status: seat.mealState === 'passed_out' ? 'sedated' : 'awake',
-          stress: 20,
-          parts: { armL: true, armR: true, legL: true, legR: true, torso: true },
-          harvestedCount: 0,
-          logs: [{ type: 'narr', text: `${dName}이(가) 지하실 ${emptyC + 1}번 칸으로 옮겨졌다.` }]
-        };
-        state.seats[ui.selectedSeat] = null;
-        state.axes.underworld = clamp(state.axes.underworld + 10, 0, 100);
-        state.axes.watch = clamp(state.axes.watch + 8, 0, 100);
-        ui.selectedCellar = emptyC;
-        Sound.play('thud');
-        autoSaveSlot0();
-        toast(`🔒 ${dName} → 지하실 ${emptyC + 1}번 칸 보관 완료.`);
-        switchScreen('cellar');
-      };
       document.getElementById('actCloseDay').onclick = () => { closeDrawer(); advanceDay(); };
       const gBtn = document.getElementById('actGamble');
       if (gBtn) gBtn.onclick = () => { closeDrawer(); document.getElementById('chatInput').value = '8은화 걸고 주사위 내기 한 판 하시겠소?'; handleChatSend(); };
@@ -5900,7 +5794,6 @@ JSON 형식:
           <button class="btn sm primary" id="tstRandEv">🎲 랜덤 이벤트</button>
           <button class="btn sm" id="tstPcProfile">🕯 주인장 프로필</button>
           <button class="btn sm" id="tstGmDossier">🕵 GM 인물 파일 열람</button>
-          <button class="btn sm primary" id="tstAddSilver">🪙 은화 +3000</button>
         </div>
       </div>
       <div class="card">
@@ -6038,14 +5931,6 @@ JSON 형식:
     document.getElementById('tstRandEv').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); triggerRandomEvent(true); };
     document.getElementById('tstPcProfile').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openCharCreateModal(); };
     document.getElementById('tstGmDossier').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openGmDossierModal(); };
-    document.getElementById('tstAddSilver').onclick = () => {
-      state.silver = (state.silver || 0) + 3000;
-      Sound.play('coin');
-      scatterCoins(1.6);
-      autoSaveSlot0();
-      renderAll();
-      toast('🪙 디버그: 은화 +3,000닢 지급됨!');
-    };
     document.getElementById('btnTestConn').onclick = async () => {
       sync(); toast('연기·감독 모델 연결 테스트 중...');
       try {
@@ -6104,222 +5989,6 @@ JSON 형식:
   /* =========================================================
      12. BIND EVENTS & BOOT
   ========================================================= */
-  function ensureCellarState() {
-    if (!Array.isArray(state.cellarSlots) || state.cellarSlots.length !== 3) {
-      state.cellarSlots = [null, null, null];
-    }
-  }
-
-  let cellarTimingRaf = null;
-  function stopCellarTiming() {
-    if (cellarTimingRaf) { cancelAnimationFrame(cellarTimingRaf); cellarTimingRaf = null; }
-  }
-
-  function addHarvestToInventory(partLabel, quality = '평범') {
-    const id = 'dyn_cellar_' + partLabel.replace(/\s+/g, '_');
-    if (!state.dynamicIngredients[id]) {
-      state.dynamicIngredients[id] = {
-        id, name: `지하실 ${partLabel}`, cost: 8, fill: 4,
-        taste: ['음지', '기름짐', '괴식'], qty: 0, note: `지하실 보관고에서 수확 (${quality})`
-      };
-    }
-    state.dynamicIngredients[id].qty = (state.dynamicIngredients[id].qty || 0) + 1;
-    state.dynamicItems.unshift({ id: uid(), name: `${partLabel}(${quality})`, qty: 1, note: '지하실 수확물' });
-  }
-
-  function renderCellar() {
-    ensureCellarState();
-    const bar = document.getElementById('cellarSlotBar');
-    const body = document.getElementById('cellarBody');
-    const dock = document.getElementById('cellarChatDock');
-    if (!bar || !body || !dock) return;
-
-    bar.innerHTML = [0, 1, 2].map(i => {
-      const c = state.cellarSlots[i];
-      return `<button type="button" class="cellar-tab ${ui.selectedCellar === i ? 'active' : ''}" data-cslot="${i}">
-        ${i + 1}번 칸 · ${c ? escapeHtml(c.name) : '비어 있음'}
-      </button>`;
-    }).join('');
-    bar.querySelectorAll('[data-cslot]').forEach(b => {
-      b.onclick = () => {
-        stopCellarTiming();
-        ui.selectedCellar = Number(b.dataset.cslot);
-        Sound.play('creak');
-        renderCellar();
-      };
-    });
-
-    const slot = state.cellarSlots[ui.selectedCellar];
-    if (!slot) {
-      dock.style.display = 'none';
-      body.innerHTML = `
-        <div class="cellar-card" style="text-align:center;padding:22px 12px;">
-          <div style="font-size:14px;font-weight:700;color:#f3dfb8;margin-bottom:6px;">${ui.selectedCellar + 1}번 칸이 비어 있습니다</div>
-          <div class="muted">카운터 서랍의 [⬇ 지하실로 옮기기]로 손님을 데려오면 최대 3명까지 나눠 보관하며 대화·수확할 수 있습니다.</div>
-        </div>`;
-      return;
-    }
-
-    dock.style.display = 'flex';
-    const partNames = [
-      ['armL', '좌측 부위'], ['armR', '우측 부위'],
-      ['legL', '하단 부위 A'], ['legR', '하단 부위 B'],
-      ['torso', '핵심 부위']
-    ];
-    const statusLabel = slot.status === 'dead' ? '정지(보관됨)' : (slot.status === 'sedated' ? '수면 중' : '의식 있음');
-
-    body.innerHTML = `
-      <div class="cellar-card">
-        <div class="between">
-          <div>
-            <strong style="font-size:14px;color:#f3dfb8;">${escapeHtml(slot.name)}</strong>
-            <span class="pill accent">T${slot.tier} · ${slot.gender}</span>
-          </div>
-          <span class="pill ${slot.status === 'dead' ? 'danger' : 'ok'}">${statusLabel}</span>
-        </div>
-        <div class="muted" style="margin-top:5px;">스트레스/소음 누적: ${slot.stress}% · 수확 완료: ${slot.harvestedCount}건 · 관아 감시: ${state.axes.watch}</div>
-        <div class="row" style="margin-top:8px;">
-          <button type="button" class="btn sm" id="btnCellarSedate" style="flex:1;">💤 진정제 투여</button>
-          <button type="button" class="btn sm danger" id="btnCellarClear">🗑 칸 비우기</button>
-        </div>
-      </div>
-
-      <div class="cellar-card">
-        <div class="card-title"><span>🔪 부위별 정밀 손질 (미니게임)</span><span class="muted">수확 시 주방 인벤토리 즉시 추가</span></div>
-        <div id="cellarTimingArea" class="hidden"></div>
-        <div class="cellar-part-grid">
-          ${partNames.map(([k, lbl]) => {
-            const avail = !!slot.parts?.[k];
-            return `<button type="button" class="cellar-part-btn" data-cpart="${k}" data-cplbl="${lbl}" ${avail ? '' : 'disabled'}>
-              ${avail ? `✂ ${lbl}` : `✓ ${lbl} 완료`}
-            </button>`;
-          }).join('')}
-        </div>
-      </div>
-
-      <div class="cellar-card">
-        <div class="card-title"><span>💬 보관 대상 대화 기록</span><span class="muted">${slot.logs.length}줄</span></div>
-        <div class="cellar-log" id="cellarLog">
-          ${slot.logs.map(l => {
-            if (l.type === 'player') return `<div class="log-player">${escapeHtml(l.text)}</div>`;
-            if (l.type === 'dial') return `<div class="log-dial"><span class="who">${escapeHtml(l.who || slot.name)}</span>“${escapeHtml(l.text)}”</div>`;
-            if (l.type === 'trigger') return `<div class="log-trigger">⚡ ${escapeHtml(l.text)}</div>`;
-            return `<div class="log-narr">${escapeHtml(l.text)}</div>`;
-          }).join('')}
-        </div>
-      </div>`;
-
-    const cLog = document.getElementById('cellarLog');
-    if (cLog) cLog.scrollTop = cLog.scrollHeight;
-
-    document.getElementById('btnCellarSedate').onclick = () => {
-      if ((state.consumables.sleep_pwd || 0) <= 0) { toast('수면 가루가 없습니다. 암시장에서 구매하세요.'); return; }
-      state.consumables.sleep_pwd--;
-      slot.status = 'sedated';
-      slot.logs.push({ type: 'trigger', text: '수면 가루를 투여해 진정시켰습니다.' });
-      Sound.play('cookPour');
-      autoSaveSlot0(); renderCellar();
-    };
-    document.getElementById('btnCellarClear').onclick = () => {
-      state.cellarSlots[ui.selectedCellar] = null;
-      autoSaveSlot0(); renderCellar();
-      toast('지하실 칸을 비웠습니다.');
-    };
-
-    body.querySelectorAll('[data-cpart]').forEach(btn => {
-      btn.onclick = () => startCellarTiming(slot, btn.dataset.cpart, btn.dataset.cplbl);
-    });
-  }
-
-  function startCellarTiming(slot, partKey, partLabel) {
-    stopCellarTiming();
-    const area = document.getElementById('cellarTimingArea');
-    if (!area) return;
-    area.classList.remove('hidden');
-    const zoneStart = 20 + Math.random() * 44;
-    const zoneWidth = slot.status === 'sedated' ? 28 : 18;
-    const speed = slot.status === 'sedated' ? 1.1 : 1.75;
-
-    area.innerHTML = `
-      <div class="muted" style="text-align:center;">[${escapeHtml(partLabel)}] 초록 구간에서 멈추면 일품 수확!</div>
-      <div class="cellar-track" id="cellarTrack">
-        <div class="cellar-zone" style="left:${zoneStart}%;width:${zoneWidth}%;"></div>
-        <div class="cellar-marker" id="cellarMarker" style="left:0%;"></div>
-      </div>
-      <button type="button" class="btn primary sm" id="btnCellarHit" style="width:100%;">지금 정지!</button>`;
-
-    const marker = document.getElementById('cellarMarker');
-    let pos = 0, dir = 1, done = false;
-    const tick = () => {
-      if (done) return;
-      pos += dir * speed;
-      if (pos >= 100) { pos = 100; dir = -1; }
-      if (pos <= 0) { pos = 0; dir = 1; }
-      if (marker) marker.style.left = pos + '%';
-      cellarTimingRaf = requestAnimationFrame(tick);
-    };
-    cellarTimingRaf = requestAnimationFrame(tick);
-
-    const resolveHit = () => {
-      if (done) return;
-      done = true; stopCellarTiming();
-      const ok = pos >= zoneStart && pos <= zoneStart + zoneWidth;
-      const quality = ok ? '일품' : '평범';
-      slot.parts[partKey] = false;
-      slot.harvestedCount = (slot.harvestedCount || 0) + 1;
-      slot.stress = clamp((slot.stress || 0) + (ok ? 12 : 24), 0, 100);
-      if (partKey === 'torso') slot.status = 'dead';
-      state.axes.watch = clamp(state.axes.watch + (ok ? 3 : 7), 0, 100);
-      addHarvestToInventory(partLabel, quality);
-      slot.logs.push({ type: 'trigger', text: `✂ ${partLabel} 수확 완료 (${quality}) → 주방 식재료·소지품 인벤토리에 추가됨` });
-      Sound.play(ok ? 'coin' : 'thud');
-      autoSaveSlot0();
-      toast(`📦 지하실 ${partLabel}(${quality}) → 인벤토리 추가!`);
-      renderAll();
-    };
-    document.getElementById('btnCellarHit').onclick = resolveHit;
-    document.getElementById('cellarTrack').onclick = resolveHit;
-  }
-
-  async function handleCellarChatSend() {
-    ensureCellarState();
-    const inp = document.getElementById('cellarChatInput');
-    const txt = inp?.value.trim();
-    const slot = state.cellarSlots[ui.selectedCellar];
-    if (!txt || !slot || ui.busy) return;
-    inp.value = '';
-    slot.logs.push({ type: 'player', text: txt });
-    renderCellar();
-
-    const hasAI = (cfg.provider === 'openrouter' && cfg.orKey.trim()) || (cfg.provider === 'gemini' && cfg.gemKey.trim());
-    if (!hasAI) {
-      slot.logs.push({ type: 'sys', text: 'API 키가 설정되지 않았습니다.' });
-      renderCellar(); return;
-    }
-
-    ui.busy = true;
-    const btn = document.getElementById('btnCellarSend');
-    if (btn) btn.disabled = true;
-    try {
-      const remParts = Object.entries(slot.parts || {}).filter(([, v]) => v).map(([k]) => k).join(', ') || '없음';
-      const sys = `너는 아르케일리아 변방 주막 '회색 굽이' 지하실에 갇힌 인물(${slot.name}, 성별:${slot.gender}, T${slot.tier}) 역할이다.
-현재 상태:${slot.status}(awake:의식있음 / sedated:수면·몽롱 / dead:사망), 남은 부위:[${remParts}], 누적 스트레스:${slot.stress}%.
-과장된 고어나 설교 없이, 건조하고 현실적인 중세 느와르 톤으로 짧은 지문과 대사만 JSON으로 반환하라.
-형식: {"narration":"짧은 동작/분위기 1문장","dialogue":"짧은 대사 1~2문장"}` + buildLorebookInjection(txt);
-      const recent = slot.logs.slice(-6).map(l => `${l.type === 'player' ? playerProfile.name : (l.who || '상황')}: ${l.text}`).join('\n');
-      const res = await callAI(sys, `[지하실 최근 기록]\n${recent}\n[주인장 입력]\n${txt}`, 'actor');
-      if (res?.narration) slot.logs.push({ type: 'narr', text: String(res.narration).slice(0, 220) });
-      if (res?.dialogue) slot.logs.push({ type: 'dial', who: slot.name, text: String(res.dialogue).slice(0, 220) });
-      autoSaveSlot0();
-    } catch (e) {
-      slot.logs.push({ type: 'sys', text: `AI 오류(${e.message})` });
-    } finally {
-      ui.busy = false;
-      if (btn) btn.disabled = false;
-      renderCellar();
-    }
-  }
-
   function bindEvents() {
     document.getElementById('btnSound').onclick = Sound.toggle;
     document.getElementById('btnSave').onclick = openSaveModal;
@@ -6334,9 +6003,6 @@ JSON 형식:
     document.getElementById('propTray').onclick = openServeModal;
     document.getElementById('propLedger').onclick = () => switchScreen('ledger');
     document.getElementById('btnCloseLedger').onclick = () => switchScreen('counter');
-    document.getElementById('btnCloseCellar').onclick = () => { stopCellarTiming(); switchScreen('counter'); };
-    document.getElementById('btnCellarSend').onclick = handleCellarChatSend;
-    document.getElementById('cellarChatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleCellarChatSend(); });
 
     document.getElementById('guestPillBtn').onclick = () => { ui.popoverOpen = !ui.popoverOpen; renderCounter(); };
     document.getElementById('btnGuestPhoto').onclick = () => { const g = getGuest(); if (g) { ui.pendingNpcPhoto = g.id; document.getElementById('npcPhotoInput').click(); } };
