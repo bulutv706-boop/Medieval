@@ -2905,9 +2905,11 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
   /* =========================================================
      5. SETTINGS & STATE
   ========================================================= */
-    let cfg = {
-    provider: 'openrouter', orKey: '', orModel: 'deepseek/deepseek-v4.1-flash-1214',
-    customModel: '', gemKey: '', tone: 'adult_noir',
+  let cfg = {
+    provider: 'openrouter', orKey: '',
+    orModel: 'deepseek/deepseek-v4.1-flash-1214', customModel: '',
+    directorModel: 'z-ai/glm-5.3-flash', customDirectorModel: '',
+    gemKey: '', tone: 'adult_noir',
     reducedMotion: false, idleProactive: true, randEventRate: 22,
     ledgerSfxPreset: 'heavy_leather', ambVol: 55, sfxVol: 75, useCustomAmbience: false
   };
@@ -3529,73 +3531,95 @@ JSON 형식:
     const userP = existingGuest
       ? `기존 손님(${existingGuest.publicLabel}, 성별:${existingGuest.gender}, T${existingGuest.tier})의 상세 비공개 인물 파일을 자연스럽게 확장 생성하라. 실명은 ${existingGuest.realName} 유지.`
       : `현재시각:${formatClock(state.clockMinutes)}(${state.timeSlot}), 날씨:${state.weather}, 가게노선:${STORE_MODES[state.mode].name}, 주인장:${playerProfile.name}(${playerProfile.gender}), 메뉴:[${menuList}]`;
-    maybeSpawnOrganicGuest
-    const emptyIdx = state.seats.findIndex(s => !s);
-    if (emptyIdx < 0) return false;
+    const aiBuilt = await callAI(sys, userP, 'director');
+    if (aiBuilt && (aiBuilt.publicLabel || existingGuest)) {
+      aiBuilt.generatedBy = 'AI 감독 생성';
+      return aiBuilt;
+    }
+    return null;
+  }
+
+  let isSpawningGuest = false;
+
+  async function maybeSpawnOrganicGuest(force = false) {
+    if (isSpawningGuest) return false;
+    ensureTimeState();
+    const emptiesBefore = [0, 1, 2].filter(i => !state.seats[i]);
+    if (!emptiesBefore.length) return false;
     if (!force && state.clockMinutes >= state.overtimeLimit) return false;
 
     const hour = Math.floor(state.clockMinutes / 60);
-    const spawnChance = hour < 12 ? 0.25 : (hour < 18 ? 0.36 : (hour < 24 ? 0.52 : 0.30));
+    const spawnChance = hour < 12 ? 0.35 : (hour < 18 ? 0.45 : (hour < 24 ? 0.60 : 0.30));
     if (!force && Math.random() > spawnChance) return false;
 
-    let built = null;
+    isSpawningGuest = true;
     try {
-      built = await generateAIDossierForContext(null);
-    } catch (e) {
-      console.warn('[GBT Spawn AI fallback]', e);
+      let built = null;
+      try {
+        built = await generateAIDossierForContext(null);
+      } catch (e) {
+        console.warn('[GBT Spawn AI fallback]', e);
+      }
+      const fallback = buildProceduralGuest();
+      if (!built || !built.publicLabel || !built.openingLine) built = fallback;
+
+      // AI 응답 대기 이후 빈 자리 재확인 + 랜덤 배정 (1번석 덮어쓰기 방지)
+      const freeNow = [0, 1, 2].filter(i => !state.seats[i]);
+      if (!freeNow.length) return false;
+      const seatIdx = freeNow[Math.floor(Math.random() * freeNow.length)];
+
+      const pid = uid();
+      const fixedGender = normGender(built.gender, built.silhouette);
+      const sil = ['male', 'female', 'suspicious'].includes(built.silhouette) ? built.silhouette : (fixedGender === '여성' ? 'female' : 'male');
+      const pubLabel = String(built.publicLabel || fallback.publicLabel).slice(0, 24);
+      const realNm = String(built.realName || fallback.realName).slice(0, 18);
+      const toneCode = SPEECH_PROFILES[built.speechTone] ? built.speechTone : fallback.speechTone;
+
+      state.people[pid] = {
+        id: pid, name: pubLabel, realName: realNm, publicLabel: pubLabel, knownName: false,
+        gender: fixedGender, silhouette: sil, tier: clamp(Number(built.tier) || 1, 1, 5),
+        proactivity: ['과묵', '보통', '적극'].includes(built.proactivity) ? built.proactivity : '보통',
+        relation: '낯섦', affinity: 42 + Math.floor(Math.random() * 12), suspicion: 22 + Math.floor(Math.random() * 25),
+        wallet: clamp(Number(built.wallet) || 12, 4, 80), debt: 0, favor: 0,
+        traits: Array.isArray(built.traits) && built.traits.length ? built.traits.slice(0, 3) : fallback.traits,
+        roomWant: ['none', 'conditional', 'wants'].includes(built.roomWant) ? built.roomWant : 'none',
+        roomAgreed: false, memories: [], memo: ''
+      };
+      await saveHiddenDossier(pid, {
+        realName: realNm,
+        publicLabel: pubLabel,
+        birthDate: built.birthDate || fallback.birthDate,
+        age: Number(built.age) || fallback.age,
+        origin: built.origin || fallback.origin,
+        appearance: built.appearance || fallback.appearance,
+        personality: built.personality || fallback.personality,
+        speechTone: toneCode,
+        speechStyle: built.speechStyle || SPEECH_PROFILES[toneCode].rule,
+        backstory: built.backstory || fallback.backstory,
+        belongings: built.belongings || fallback.belongings,
+        motive: built.motive || fallback.motive,
+        secret: built.secret || fallback.secret,
+        weakness: built.weakness || fallback.weakness,
+        departureStyle: built.departureStyle || fallback.departureStyle,
+        generatedBy: built.generatedBy || '절차적 생성',
+        createdDay: state.day
+      });
+
+      state.seats[seatIdx] = {
+        personId: pid, mealState: 'waiting', postMealTurns: 0,
+        orderText: String(built.orderText || '').slice(0, 20), desiredTaste: ['온기'],
+        standoff: false, hasUnread: seatIdx !== ui.selectedSeat,
+        logs: [
+          { type: 'narr', text: built.entranceNarration || `문이 열리며 종소리가 울린다. ${pubLabel}이(가) ${seatIdx + 1}번석에 앉는다.` },
+          { type: 'dial', who: pubLabel, text: built.openingLine || fallback.openingLine }
+        ]
+      };
+      state.spawnedTonight = (state.spawnedTonight || 0) + 1;
+      Sound.play('bell'); impulseLantern(2.2);
+      return true;
+    } finally {
+      isSpawningGuest = false;
     }
-    const fallback = buildProceduralGuest();
-    if (!built || !built.publicLabel || !built.openingLine) built = fallback;
-
-    const pid = uid();
-    const fixedGender = normGender(built.gender, built.silhouette);
-    const sil = ['male', 'female', 'suspicious'].includes(built.silhouette) ? built.silhouette : (fixedGender === '여성' ? 'female' : 'male');
-    const pubLabel = String(built.publicLabel || fallback.publicLabel).slice(0, 24);
-    const realNm = String(built.realName || fallback.realName).slice(0, 18);
-    const toneCode = SPEECH_PROFILES[built.speechTone] ? built.speechTone : fallback.speechTone;
-
-    state.people[pid] = {
-      id: pid, name: pubLabel, realName: realNm, publicLabel: pubLabel, knownName: false,
-      gender: fixedGender, silhouette: sil, tier: clamp(Number(built.tier) || 1, 1, 5),
-      proactivity: ['과묵', '보통', '적극'].includes(built.proactivity) ? built.proactivity : '보통',
-      relation: '낯섦', affinity: 42 + Math.floor(Math.random() * 12), suspicion: 22 + Math.floor(Math.random() * 25),
-      wallet: clamp(Number(built.wallet) || 12, 4, 80), debt: 0, favor: 0,
-      traits: Array.isArray(built.traits) && built.traits.length ? built.traits.slice(0, 3) : fallback.traits,
-      roomWant: ['none', 'conditional', 'wants'].includes(built.roomWant) ? built.roomWant : 'none',
-      roomAgreed: false, memories: [], memo: ''
-    };
-    await saveHiddenDossier(pid, {
-      realName: realNm,
-      publicLabel: pubLabel,
-      birthDate: built.birthDate || fallback.birthDate,
-      age: Number(built.age) || fallback.age,
-      origin: built.origin || fallback.origin,
-      appearance: built.appearance || fallback.appearance,
-      personality: built.personality || fallback.personality,
-      speechTone: toneCode,
-      speechStyle: built.speechStyle || SPEECH_PROFILES[toneCode].rule,
-      backstory: built.backstory || fallback.backstory,
-      belongings: built.belongings || fallback.belongings,
-      motive: built.motive || fallback.motive,
-      secret: built.secret || fallback.secret,
-      weakness: built.weakness || fallback.weakness,
-      departureStyle: built.departureStyle || fallback.departureStyle,
-      generatedBy: built.generatedBy || '절차적 생성',
-      createdDay: state.day
-    });
-
-    state.seats[emptyIdx] = {
-      personId: pid, mealState: 'waiting', postMealTurns: 0,
-      orderText: String(built.orderText || '').slice(0, 20), desiredTaste: ['온기'],
-      standoff: false, hasUnread: emptyIdx !== ui.selectedSeat,
-      logs: [
-        { type: 'narr', text: built.entranceNarration || `문이 열리며 종소리가 울린다. ${pubLabel}이(가) ${emptyIdx + 1}번석에 앉는다.` },
-        { type: 'dial', who: pubLabel, text: built.openingLine || fallback.openingLine }
-      ]
-    };
-    state.spawnedTonight = (state.spawnedTonight || 0) + 1;
-    Sound.play('bell'); impulseLantern(2.2);
-    return true;
   }
 
   async function spawnInitialRandomGuests(count = 2) {
@@ -3872,7 +3896,13 @@ JSON 형식:
     return notices;
   }
 
-    function getActiveModelId() { return (cfg.customModel && cfg.customModel.trim()) ? cfg.customModel.trim() : cfg.orModel; }
+  function getActiveModelId(role = 'actor') {
+    if (role === 'director') {
+      if (cfg.customDirectorModel && cfg.customDirectorModel.trim()) return cfg.customDirectorModel.trim();
+      if (cfg.directorModel && cfg.directorModel.trim()) return cfg.directorModel.trim();
+    }
+    return (cfg.customModel && cfg.customModel.trim()) ? cfg.customModel.trim() : cfg.orModel;
+  }
 
   function parseAIJsonSafe(raw) {
     const cleaned = String(raw || '{}').replace(/```json|```/gi, '').trim();
@@ -3884,8 +3914,10 @@ JSON 형식:
     throw new Error('JSON 파싱 실패');
   }
 
-  async function callAI(systemPrompt, userPrompt) {
+  async function callAI(systemPrompt, userPrompt, role = 'actor') {
+    const temp = role === 'director' ? 0.65 : 0.84;
     if (cfg.provider === 'openrouter' && cfg.orKey.trim()) {
+      const modelId = getActiveModelId(role);
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -3895,12 +3927,12 @@ JSON 형식:
           'X-Title': 'Gray Bend Tavern'
         },
         body: JSON.stringify({
-          model: getActiveModelId(), temperature: 0.82,
+          model: modelId, temperature: temp,
           response_format: { type: 'json_object' },
           messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
         })
       });
-      if (!res.ok) throw new Error('OpenRouter ' + res.status);
+      if (!res.ok) throw new Error(`OpenRouter(${role}) ${res.status}`);
       const data = await res.json();
       const raw = data.choices?.[0]?.message?.content || '{}';
       return parseAIJsonSafe(raw);
@@ -3911,7 +3943,7 @@ JSON 형식:
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.82 },
+          generationConfig: { responseMimeType: 'application/json', temperature: temp },
           safetySettings: [
             { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
             { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
@@ -5071,8 +5103,10 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       playerProfile = { name: '주인장', gender: '중립' };
       hiddenDossier = {};
       cfg = {
-        provider: 'openrouter', orKey: '', orModel: 'deepseek/deepseek-v4.1-flash-1214',
-        customModel: '', gemKey: '', tone: 'adult_noir',
+        provider: 'openrouter', orKey: '',
+        orModel: 'deepseek/deepseek-v4.1-flash-1214', customModel: '',
+        directorModel: 'z-ai/glm-5.3-flash', customDirectorModel: '',
+        gemKey: '', tone: 'adult_noir',
         reducedMotion: false, idleProactive: true, randEventRate: 22,
         ledgerSfxPreset: 'heavy_leather', ambVol: 55, sfxVol: 75, useCustomAmbience: false
       };
@@ -5154,18 +5188,28 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
           <div class="row"><button class="btn sm" data-paud="${sl.key}">▶</button><button class="btn sm" data-uaud="${sl.key}">올리기</button>${audioCache[sl.key] ? `<button class="btn sm danger" data-daud="${sl.key}">초기화</button>` : ''}</div>
         </div>`).join('')}
       </div>
-            <div class="card">
-        <div class="card-title">🤖 AI API 설정 (OpenRouter 우선)</div>
+      <div class="card">
+        <div class="card-title">🤖 AI API 설정 (연기 / 감독 듀얼 모델)</div>
         <select class="field-select" id="setProvider">
           <option value="openrouter" ${cfg.provider === 'openrouter' ? 'selected' : ''}>OpenRouter (추천)</option>
           <option value="gemini" ${cfg.provider === 'gemini' ? 'selected' : ''}>Google Gemini API</option>
         </select>
         <input type="password" class="field-input" id="setOrKey" value="${escapeHtml(cfg.orKey)}" placeholder="OpenRouter API Key (sk-or-v1-...)" style="margin-top:6px;" />
-        <select class="field-select" id="setOrModel" style="margin-top:6px;">
+
+        <label class="field-label" style="margin-top:8px;">🎭 연기 모델 (실시간 대화·대사 전담)</label>
+        <select class="field-select" id="setOrModel">
           ${OR_MODELS.map(m => `<option value="${m.id}" ${cfg.orModel === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
         </select>
-        <input type="text" class="field-input" id="setCustomModel" value="${escapeHtml(cfg.customModel)}" placeholder="직접 모델 슬러그 입력 (선택)" style="margin-top:6px;" />
-        <input type="password" class="field-input" id="setGemKey" value="${escapeHtml(cfg.gemKey)}" placeholder="Gemini API Key (선택)" style="margin-top:6px;" />
+        <input type="text" class="field-input" id="setCustomModel" value="${escapeHtml(cfg.customModel)}" placeholder="연기 모델 슬러그 직접 입력 (선택)" style="margin-top:5px;" />
+
+        <label class="field-label" style="margin-top:8px;">🎬 감독 모델 (캐릭터 생성·사건 판정·로어 정리)</label>
+        <select class="field-select" id="setDirModel">
+          <option value="" ${!cfg.directorModel ? 'selected' : ''}>연기 모델과 동일하게 사용</option>
+          ${OR_MODELS.map(m => `<option value="${m.id}" ${cfg.directorModel === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
+        </select>
+        <input type="text" class="field-input" id="setCustomDirModel" value="${escapeHtml(cfg.customDirectorModel || '')}" placeholder="감독 모델 슬러그 직접 입력 (예: deepseek/deepseek-v4-pro)" style="margin-top:5px;" />
+
+        <input type="password" class="field-input" id="setGemKey" value="${escapeHtml(cfg.gemKey)}" placeholder="Gemini API Key (선택)" style="margin-top:8px;" />
         <div class="row" style="margin-top:6px;">
           <select class="field-select" id="setTone" style="flex:1;">
             <option value="noir" ${cfg.tone === 'noir' ? 'selected' : ''}>건조한 느와르</option>
@@ -5210,11 +5254,12 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     document.getElementById('settingsModal').classList.add('open');
 
     const sync = () => {
-        const sync = () => {
       cfg.provider = document.getElementById('setProvider').value;
       cfg.orKey = document.getElementById('setOrKey').value;
       cfg.orModel = document.getElementById('setOrModel').value;
       cfg.customModel = document.getElementById('setCustomModel').value;
+      cfg.directorModel = document.getElementById('setDirModel').value;
+      cfg.customDirectorModel = document.getElementById('setCustomDirModel').value;
       cfg.gemKey = document.getElementById('setGemKey').value;
       cfg.tone = document.getElementById('setTone').value;
       cfg.reducedMotion = document.getElementById('setReduced').checked;
@@ -5228,7 +5273,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       document.getElementById('lblSfxVol').textContent = cfg.sfxVol + '%';
       saveCfg(); Sound.updateVolumes(); Sound.setAmbient(ui.screen); resetIdleTimer();
     };
-    ['setProvider', 'setOrKey', 'setOrModel', 'setCustomModel', 'setGemKey', 'setTone', 'setReduced', 'setIdlePro', 'setRandRate', 'setLedgerSfx', 'setAmbVol', 'setSfxVol', 'setUseCustomAmb']
+    ['setProvider', 'setOrKey', 'setOrModel', 'setCustomModel', 'setDirModel', 'setCustomDirModel', 'setGemKey', 'setTone', 'setReduced', 'setIdlePro', 'setRandRate', 'setLedgerSfx', 'setAmbVol', 'setSfxVol', 'setUseCustomAmb']
       .forEach(id => document.getElementById(id).onchange = sync);
     document.getElementById('setAmbVol').oninput = sync;
     document.getElementById('setSfxVol').oninput = sync;
@@ -5244,11 +5289,17 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     document.getElementById('tstRandEv').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); triggerRandomEvent(true); };
     document.getElementById('tstPcProfile').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openCharCreateModal(); };
     document.getElementById('tstGmDossier').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openGmDossierModal(); };
-        document.getElementById('btnTestConn').onclick = async () => {
-      sync(); toast('연결 테스트 중...');
+    document.getElementById('btnTestConn').onclick = async () => {
+      sync(); toast('연기·감독 모델 연결 테스트 중...');
       try {
-        const r = await callAI('Return JSON {"ok":true}', 'ping');
-        toast(r ? '✅ AI API 연결 성공!' : '⚠ API 키를 먼저 입력하세요.');
+        const r1 = await callAI('Return JSON {"ok":true}', 'ping', 'actor');
+        if (!r1) { toast('⚠ API 키를 먼저 입력하세요.'); return; }
+        if (getActiveModelId('director') !== getActiveModelId('actor')) {
+          await callAI('Return JSON {"ok":true}', 'ping', 'director');
+          toast(`✅ 연결 성공! (연기: ${getActiveModelId('actor')} / 감독: ${getActiveModelId('director')})`);
+        } else {
+          toast(`✅ 연결 성공! (${getActiveModelId('actor')})`);
+        }
       } catch (e) { toast('❌ 연결 실패: ' + e.message); }
     };
 
