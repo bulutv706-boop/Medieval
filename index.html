@@ -1997,7 +1997,7 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
         const sys = `너는 '회색 굽이 주막' GM이다. 주인장(${playerProfile.name}, 성별:${playerProfile.gender})이 돌발 사건에 직접 행동을 입력했다. 건조하고 현실적인 중세 느와르로 인과와 여파를 판정하라.
 현재 시각:${formatClock(state.clockMinutes)}(${state.timeSlot}), 날씨:${state.weather}, 눈앞 손님:${guestInfo}
 반드시 JSON만 반환: {"summary":"2~3문장 결과 묘사","ops":[{"op":"SILVER","delta":0},{"op":"SHIFT_AXIS","axis":"trust|underworld|danger|watch","delta":0}]}` + buildLorebookInjection(actionText);
-        const res = await callAI(sys, `[사건] ${ev?.title || ''}\n[상황] ${ev?.body || ''}\n[주인장 행동] ${actionText}`);
+                const res = await callAI(sys, `[사건] ${ev?.title || ''}\n[상황] ${ev?.body || ''}\n[주인장 행동] ${actionText}`, 'director');
         if (res?.summary) outcomeText = res.summary;
         if (Array.isArray(res?.ops)) extraOps = extraOps.concat(res.ops);
       } catch (e) {
