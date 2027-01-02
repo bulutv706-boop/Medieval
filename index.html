@@ -5900,6 +5900,7 @@ JSON 형식:
           <button class="btn sm primary" id="tstRandEv">🎲 랜덤 이벤트</button>
           <button class="btn sm" id="tstPcProfile">🕯 주인장 프로필</button>
           <button class="btn sm" id="tstGmDossier">🕵 GM 인물 파일 열람</button>
+          <button class="btn sm primary" id="tstAddSilver">🪙 은화 +3000</button>
         </div>
       </div>
       <div class="card">
@@ -6037,6 +6038,14 @@ JSON 형식:
     document.getElementById('tstRandEv').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); triggerRandomEvent(true); };
     document.getElementById('tstPcProfile').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openCharCreateModal(); };
     document.getElementById('tstGmDossier').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openGmDossierModal(); };
+    document.getElementById('tstAddSilver').onclick = () => {
+      state.silver = (state.silver || 0) + 3000;
+      Sound.play('coin');
+      scatterCoins(1.6);
+      autoSaveSlot0();
+      renderAll();
+      toast('🪙 디버그: 은화 +3,000닢 지급됨!');
+    };
     document.getElementById('btnTestConn').onclick = async () => {
       sync(); toast('연기·감독 모델 연결 테스트 중...');
       try {
