@@ -3334,6 +3334,20 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
   /* =========================================================
      8. POST-MEAL LIFECYCLE, PROACTIVE CHAT & AI SANDBOX
   ========================================================= */
+  function isSeatActivelyConversing(seat, seatIdx) {
+    if (!seat) return false;
+    if (seat.standoff) return true;
+    const isViewing = (ui.screen === 'counter' && seatIdx === ui.selectedSeat);
+    const chatFocused = (document.activeElement === document.getElementById('chatInput'));
+    if (isViewing && chatFocused) return true;
+    const lastTurn = typeof seat.lastPlayerTurnAt === 'number' ? seat.lastPlayerTurnAt : -999;
+    const idleMins = state.clockMinutes - lastTurn;
+    // 최근 25분(게임 내 시간) 안에 대화했거나 현재 보고 있는 좌석이면 쉽게 끌려나가지 않음
+    if (isViewing && idleMins < 35 && !seat.conversationEnded) return true;
+    if (idleMins < 20 && !seat.conversationEnded) return true;
+    return false;
+  }
+
   function advancePostMealLifecycle(activeSeatIdx = -1) {
     ensureTimeState();
     const pastClosing = state.clockMinutes >= state.overtimeLimit;
@@ -3341,14 +3355,23 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
       if (!seat || seat.standoff) return;
       const g = state.people[seat.personId]; if (!g) return;
       const dName = getDisplayName(g);
+      const conversing = isSeatActivelyConversing(seat, idx);
+      const hasPendingOrder = Array.isArray(seat.orders) ? seat.orders.some(o => !o.served) : !!seat.orderText;
+
+      // 주문 대기 중이거나 대화 중인 손님은 자연 퇴장 보류
+      if (seat.mealState === 'waiting' && (hasPendingOrder || conversing)) return;
+
       if (seat.mealState === 'eating') {
+        if (conversing && !pastClosing) return;
         seat.mealState = 'lingering'; seat.postMealTurns = 0;
         seat.logs.push({ type: 'narr', text: `${dName}이(가) 그릇을 비우고 천천히 숨을 고른다.` });
       } else if (seat.mealState === 'lingering') {
         seat.postMealTurns++;
         const rowdy = (g.traits || []).some(t => t === '만취' || t === '양아치' || t === '도박꾼');
-        const threshold = idx === activeSeatIdx ? 5 : 3;
-        if (pastClosing || seat.postMealTurns >= threshold) {
+        const threshold = conversing ? 7 : (idx === activeSeatIdx ? 5 : 3);
+        if (pastClosing && !conversing) {
+          seat.mealState = 'leaving';
+        } else if (seat.postMealTurns >= threshold && (!conversing || seat.conversationEnded)) {
           if (rowdy && !pastClosing && Math.random() < 0.4) {
             seat.mealState = Math.random() < 0.4 ? 'passed_out' : 'refusing_to_leave';
             seat.hasUnread = idx !== ui.selectedSeat;
@@ -3358,7 +3381,9 @@ body.reduced-motion .event-card.leaving { animation: none !important; }
           }
         }
       } else if (seat.mealState === 'leaving') {
-        if (idx === activeSeatIdx && !pastClosing && seat.postMealTurns < 6) return;
+        // 말하던 도중·현재 보고 있는 좌석에서는 절대 갑자기 끌려나가지 않음
+        if (conversing && !pastClosing) return;
+        if (idx === activeSeatIdx && !seat.conversationEnded && !pastClosing) return;
         const dos = hiddenDossier[g.id];
         state.seats[idx] = null; Sound.play('bell');
         const depMsg = dos?.departureStyle ? `${dName} — ${dos.departureStyle}` : `${dName}이(가) 조용히 자리를 털고 나갔다.`;
@@ -4042,7 +4067,11 @@ JSON만 반환: {"entranceNarration":"짧은 감각적 입장 지문 1문장","o
         if (op.success) { state.seats[seatIdx] = null; Sound.play('bell'); notices.push(`🚪 퇴거 성공`); }
         else { seat.standoff = true; triggerShock(); notices.push(`⚔ 퇴거 실패! 대치 돌입`); }
       } else if ((t === 'DEPART' || t === 'GUEST_STATE') && seat && guest) {
-        if (t === 'DEPART' || op.state === 'depart') { state.seats[seatIdx] = null; Sound.play('bell'); notices.push(`👋 ${getDisplayName(guest)} 퇴장`); }
+        if (t === 'DEPART' || op.state === 'depart') {
+          seat.conversationEnded = true;
+          seat.mealState = 'leaving';
+          notices.push(`👋 ${getDisplayName(guest)} 작별 인사 (다음 턴 퇴장)`);
+        }
       } else if ((t === 'RECRUIT' || t === 'RECRUIT_GUEST') && seat && guest) {
         guest.knownName = true;
         const nm = getDisplayName(guest);
@@ -4156,7 +4185,10 @@ JSON만 반환: {"entranceNarration":"짧은 감각적 입장 지문 1문장","o
     if (!seat || !guest) { toast('빈 자리입니다.'); return; }
     maskGuestIdentity(guest);
 
+    ensureTimeState();
     ui.lastUndoSnapshot = JSON.stringify(state);
+    seat.lastPlayerTurnAt = state.clockMinutes;
+    seat.conversationEnded = false;
     seat.logs.push({ type: 'player', text });
     renderCounter();
 
@@ -4231,9 +4263,13 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
       }
       advanceTurnClock(1);
       advancePostMealLifecycle(ui.selectedSeat);
-      if (Math.random() * 100 < Number(cfg.randEventRate || 0) * 0.35 && !document.getElementById('eventOverlay').classList.contains('open')) {
+      const lastEvAt = typeof state.lastEventAt === 'number' ? state.lastEventAt : -999;
+      const evCooldownOk = (state.clockMinutes - lastEvAt) >= 45;
+      const chattingNow = document.activeElement === document.getElementById('chatInput');
+      if (!chattingNow && evCooldownOk && Math.random() * 100 < Number(cfg.randEventRate || 0) * 0.2 && !document.getElementById('eventOverlay').classList.contains('open')) {
+        state.lastEventAt = state.clockMinutes;
         triggerRandomEvent(false);
-      } else if (Math.random() < 0.22) {
+      } else if (Math.random() < 0.16) {
         maybeSpawnOrganicGuest(false).then(spawned => { if (spawned) renderAll(); });
       }
     } catch (err) {
@@ -5313,8 +5349,21 @@ JSON 형식:
       }
     };
     document.getElementById('btnSaveMenu').onclick = async () => {
-      const d = await buildDishAI(); if (!d) return;
-      state.menu.unshift(d); toast(`📌 '${d.name}' 메뉴판 등록 완료!`); renderKitchen();
+      const btn = document.getElementById('btnSaveMenu');
+      btn.disabled = true; btn.textContent = '🔬 연구 중...';
+      try {
+        const d = await buildDishAI(); if (!d) return;
+        const cookMins = hasKitchenHelper() ? 6 : 10;
+        playCookCutscene(d, () => {
+          state.menu.unshift(d);
+          advanceTurnClock(cookMins);
+          autoSaveSlot0();
+          toast(`📌 '${d.name}' (${d.quality}) 메뉴판 등록 완료!`);
+          renderAll();
+        });
+      } finally {
+        btn.disabled = false; btn.textContent = '📌 메뉴판 등록';
+      }
     };
     body.querySelectorAll('[data-delmenu]').forEach(b => b.onclick = () => {
       state.menu = state.menu.filter(x => x.id !== b.dataset.delmenu);
@@ -5991,10 +6040,16 @@ JSON 형식:
           if (ui.busy || ui.drawerOpen || modalOpen) return;
           ensureTimeState();
           if (state.clockMinutes >= state.overtimeLimit) { stopAutoClock(); return; }
+          const chatFocused = document.activeElement === document.getElementById('chatInput');
           advanceTurnClock(5);
-          advancePostMealLifecycle(-1);
-          if (Math.random() < 0.16) await maybeSpawnOrganicGuest(false);
-          else if (Math.random() < Number(cfg.randEventRate || 0) * 0.0025) await triggerRandomEvent(false);
+          advancePostMealLifecycle(chatFocused ? ui.selectedSeat : -1);
+          const lastEv = typeof state.lastEventAt === 'number' ? state.lastEventAt : -999;
+          if (!chatFocused && state.seats.some(s => !s) && Math.random() < 0.14) {
+            await maybeSpawnOrganicGuest(false);
+          } else if (!chatFocused && (state.clockMinutes - lastEv) >= 60 && Math.random() < Number(cfg.randEventRate || 0) * 0.0015) {
+            state.lastEventAt = state.clockMinutes;
+            await triggerRandomEvent(false);
+          }
           renderAll();
         }, 9000);
       };
@@ -6014,12 +6069,14 @@ JSON 형식:
           while (steps < 18 && state.clockMinutes < state.overtimeLimit) {
             steps++;
             advanceTurnClock(10);
-            advancePostMealLifecycle(-1);
-            if (state.seats.some(s => !s) && Math.random() < 0.28) {
+            advancePostMealLifecycle(ui.selectedSeat);
+            const lastEvS = typeof state.lastEventAt === 'number' ? state.lastEventAt : -999;
+            if (state.seats.some(s => !s) && Math.random() < 0.26) {
               const spawned = await maybeSpawnOrganicGuest(false);
               if (spawned) { reason = '새 손님이 문을 열고 들어왔다!'; break; }
             }
-            if (Math.random() < Number(cfg.randEventRate || 0) * 0.012) {
+            if ((state.clockMinutes - lastEvS) >= 50 && Math.random() < Number(cfg.randEventRate || 0) * 0.009) {
+              state.lastEventAt = state.clockMinutes;
               reason = '돌발 사건이 발생했다!';
               await triggerRandomEvent(false);
               break;
