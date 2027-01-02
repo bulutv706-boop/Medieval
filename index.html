@@ -5244,7 +5244,7 @@ ops: ADD_ITEM(kind:'ingredient'|'weapon'|'item',name,qty,taste,note), REMOVE_ITE
     document.getElementById('tstRandEv').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); triggerRandomEvent(true); };
     document.getElementById('tstPcProfile').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openCharCreateModal(); };
     document.getElementById('tstGmDossier').onclick = () => { document.getElementById('settingsModal').classList.remove('open'); openGmDossierModal(); };
-    document.getElementById('btnTestConn').onclick = async () => {
+        document.getElementById('btnTestConn').onclick = async () => {
       sync(); toast('연결 테스트 중...');
       try {
         const r = await callAI('Return JSON {"ok":true}', 'ping');
